@@ -29,17 +29,14 @@ jobs:
           if count != 1:
               raise SystemExit("Expected accessibility description attribute was not found exactly once")
           xml.write_text(text, encoding="utf-8")
-          values = Path("app/src/main/res/values")
-          values.mkdir(parents=True, exist_ok=True)
-          strings = values / "strings.xml"
-          if strings.exists():
-              existing = strings.read_text(encoding="utf-8")
-              if "accessibility_service_description" not in existing:
-                  existing = existing.replace("</resources>", '    <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>\\n</resources>')
-                  strings.write_text(existing, encoding="utf-8")
-          else:
-              strings.write_text('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>\\n</resources>\\n', encoding="utf-8")
           PY
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>
+          </resources>
+          EOF
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:

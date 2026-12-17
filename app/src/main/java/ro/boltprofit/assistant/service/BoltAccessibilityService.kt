@@ -6,7 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
-import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityEvent\nimport android.os.Handler\nimport android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import ro.boltprofit.assistant.core.OcrEngine
 import ro.boltprofit.assistant.core.BoltOfferParser
@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 class BoltAccessibilityService : AccessibilityService() {
     private var lastFingerprint = ""
-    private var lastScreenshotAt = 0L
+    private var lastScreenshotAt = 0L\n    private var lastOfferSeenAt = 0L\n    private var lastOfferId: Long? = null\n    private var lastOfferPlatform: String? = null\n    private val mainHandler = Handler(Looper.getMainLooper())\n    private var offerExpiry: Runnable? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var ocr: OcrEngine
@@ -110,6 +110,53 @@ class BoltAccessibilityService : AccessibilityService() {
         Log.i(TAG, "$platform offer handled: fare=${offer.fareLei}; km=${analysis.totalKm}; verdict=${analysis.verdict}")
     }
 
+    private fun resolveOfferDecision(platform: String, eventText: String, eventType: Int) {
+        val normalized = eventText.lowercase(java.util.Locale.ROOT)
+        if (lastOfferPlatform != platform || lastOfferId == null) return
+        val clicked = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        val rejected = clicked && listOf("refuz", "reject", "decline", "nu accept", "dismiss").any { normalized.contains(it) }
+        val accepted = clicked && listOf("acceptă", "accepta", "accept", "confirmă", "confirma").any { normalized.contains(it) }
+        val acceptedScreen = listOf("cursă în desfășurare", "cursa in desfasurare", "în drum spre pasager", "in drum spre pasager", "start trip", "trip started", "pasagerul", "navighează către").any { normalized.contains(it) }
+        val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any { normalized.contains(it) }
+        when {
+            rejected -> updateDecision(lastOfferId!!, "REFUZATĂ")
+            accepted || acceptedScreen -> updateDecision(lastOfferId!!, "ACCEPTATĂ")
+            expired -> updateDecision(lastOfferId!!, "NEACCEPTATĂ")
+        }
+    }
+
+    private fun finalizePreviousOfferAsNotAccepted(newPlatform: String) {
+        val previousId = lastOfferId ?: return
+        if (lastOfferPlatform == newPlatform) updateDecision(previousId, "NEACCEPTATĂ")
+        offerExpiry?.let { mainHandler.removeCallbacks(it) }
+        lastOfferId = null
+        lastOfferPlatform = null
+    }
+
+    private fun scheduleOfferExpiry(id: Long, platform: String) {
+        offerExpiry?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            if (lastOfferId == id && lastOfferPlatform == platform) {
+                updateDecision(id, "NECONFIRMATĂ")
+                lastOfferId = null
+                lastOfferPlatform = null
+            }
+        }
+        offerExpiry = task
+        mainHandler.postDelayed(task, OFFER_DECISION_TIMEOUT_MS)
+    }
+
+    private fun updateDecision(id: Long, status: String) {
+        offerExpiry?.let { mainHandler.removeCallbacks(it) }
+        offerExpiry = null
+        scope.launch {
+            try { AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status) }
+            catch (e: Exception) { Log.e(TAG, "Could not update offer decision", e) }
+        }
+        lastOfferId = null
+        lastOfferPlatform = null
+    }
+
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
         if (node == null) return
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
@@ -119,7 +166,7 @@ class BoltAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
     override fun onDestroy() {
-        if (::ocr.isInitialized) ocr.close()
+        offerExpiry?.let { mainHandler.removeCallbacks(it) }\n        if (::ocr.isInitialized) ocr.close()
         worker.shutdown()
         super.onDestroy()
     }
@@ -132,6 +179,6 @@ class BoltAccessibilityService : AccessibilityService() {
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 1200L
+        private const val SCREENSHOT_INTERVAL_MS = 1200L\n        private const val DUPLICATE_WINDOW_MS = 8000L\n        private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }
 }

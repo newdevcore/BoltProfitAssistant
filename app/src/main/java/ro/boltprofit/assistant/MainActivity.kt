@@ -192,7 +192,7 @@ private fun RideCard(ride: RideRecord) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(ride.platform, color = if (ride.platform == "UBER") Color(0xFF9CC7FF) else BoltGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(ride.platform + if (ride.isExclusive) " • EXCLUSIV" else "", color = if (ride.platform == "UBER") Color(0xFF9CC7FF) else BoltGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(date, color = Muted, fontSize = 12.sp)
                 }
                 Column(horizontalAlignment = Alignment.End) {

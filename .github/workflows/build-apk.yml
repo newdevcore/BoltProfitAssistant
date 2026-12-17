@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Extract Android project
         run: unzip -q BoltProfitAssistant-src.zip -d appsrc
-      - name: Fix Android accessibility description resource
+      - name: Fix Android accessibility description and Bolt Driver package
         working-directory: appsrc
         shell: bash
         run: |
@@ -29,6 +29,12 @@ jobs:
           if count != 1:
               raise SystemExit("Expected accessibility description attribute was not found exactly once")
           xml.write_text(text, encoding="utf-8")
+          service = Path("app/src/main/java/ro/boltprofit/assistant/service/BoltAccessibilityService.kt")
+          code = service.read_text(encoding="utf-8")
+          code, count = re.subn(r'const val BOLT_PACKAGE = "[^"]+"', 'const val BOLT_PACKAGE = "ee.mtakso.driver"', code, count=1)
+          if count != 1:
+              raise SystemExit("Expected Bolt package constant was not found exactly once")
+          service.write_text(code, encoding="utf-8")
           PY
           mkdir -p app/src/main/res/values
           cat > app/src/main/res/values/strings.xml <<'EOF'

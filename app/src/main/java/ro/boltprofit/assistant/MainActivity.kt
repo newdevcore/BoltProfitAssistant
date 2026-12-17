@@ -132,7 +132,7 @@ private fun HomeScreen(modifier: Modifier, rides: List<RideRecord>, onSettings: 
 
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Monitorizare Bolt Driver", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Monitorizare Bolt Driver și Uber Driver", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text("Activează serviciul de accesibilitate și permisiunea de afișare peste alte aplicații.", color = Muted, fontSize = 13.sp)
                 Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {
                     Text("Configurează monitorizarea", fontWeight = FontWeight.Bold)
@@ -224,7 +224,7 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
     var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "") ?: "") }
     var otherCost by remember { mutableStateOf(prefs.getString("other_cost", "0") ?: "0") }
     var minimum by remember { mutableStateOf(prefs.getString("minimum", "2.0") ?: "2.0") }
-    var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
+    var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }\n    var overlayTimeout by remember { mutableStateOf(prefs.getInt("overlay_timeout_seconds", 15).toString()) }
     var saved by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -239,7 +239,7 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
             Text("Introdu comisionul real din contractul/raportul Uber. Dacă rămâne necompletat, ofertele Uber vor apărea ca date incomplete, fără profit inventat.", color = Muted, fontSize = 11.sp)
             SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
         }
-        SettingsGroup("Praguri de rentabilitate") {
+        SettingsGroup("Afișare overlay") {\n            SettingField(overlayTimeout, { overlayTimeout = it.filter(Char::isDigit).take(3); saved = false }, "Închidere automată după", "secunde")\n            Text("Alege între 3 și 120 de secunde. Overlay-ul poate fi închis oricând apăsând butonul X.", color = Muted, fontSize = 11.sp)\n        }\n        SettingsGroup("Praguri de rentabilitate") {
             SettingField(minimum, { minimum = it; saved = false }, "Prag minim", "lei / km")
             SettingField(excellent, { excellent = it; saved = false }, "Prag excelent", "lei / km")
         }
@@ -250,7 +250,7 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
                 .putString("commission_uber", commissionUber)
                 .putBoolean("commission_uber_configured", commissionUber.toDoubleOrNull()?.let { it in 0.0..100.0 } == true)
                 .putString("other_cost", otherCost)
-                .putString("minimum", minimum).putString("excellent", excellent).apply()
+                .putString("minimum", minimum).putString("excellent", excellent)\n                .putInt("overlay_timeout_seconds", (overlayTimeout.toIntOrNull() ?: 15).coerceIn(3, 120)).apply()
             saved = true
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {
             Text("Salvează setările", fontWeight = FontWeight.Bold)

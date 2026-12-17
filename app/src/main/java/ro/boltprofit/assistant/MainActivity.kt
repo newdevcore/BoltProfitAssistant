@@ -195,7 +195,7 @@ private fun RideCard(ride: RideRecord) {
                     Text(ride.platform, color = if (ride.platform == "UBER") Color(0xFF9CC7FF) else BoltGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(date, color = Muted, fontSize = 12.sp)
                 }
-                Text(ride.verdict, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.End) {\n                    Text(ride.decisionStatus, color = when (ride.decisionStatus) { "ACCEPTATĂ" -> BoltGreen; "REFUZATĂ" -> Color(0xFFFF7777); "NEACCEPTATĂ" -> Color(0xFFFFB74D); else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)\n                    Text(ride.verdict, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)\n                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {

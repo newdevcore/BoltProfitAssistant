@@ -15,5 +15,5 @@ data class RideRecord(
     val netLeiPerKm: Double,
     val verdict: String,
     val rawOcrText: String? = null,
-    val platform: String = "BOLT"
+    val platform: String = "BOLT",\n    val decisionStatus: String = "NECONFIRMATA"
 )

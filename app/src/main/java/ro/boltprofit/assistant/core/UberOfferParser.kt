@@ -5,7 +5,7 @@ object UberOfferParser {
     private val farePattern = Regex("(?<![\\d])((?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)[,.]\\d{2})\\s*(?:RON|LEI)\\b", RegexOption.IGNORE_CASE)
     private val pickupPattern = Regex("(?:la|în)\\s*\\d{1,3}\\s*min(?:\\.|ut(?:e)?)?\\s*\\(\\s*(\\d+(?:[,.]\\d+)?)\\s*km\\s*\\)\\s*distan(?:ță|ta)", RegexOption.IGNORE_CASE)
     private val tripPattern = Regex("(?:curs[aă])\\s*:\\s*\\d{1,3}\\s*min(?:\\.|ut(?:e)?)?\\s*\\(\\s*(\\d+(?:[,.]\\d+)?)\\s*km\\s*\\)", RegexOption.IGNORE_CASE)
-    private val destinationPattern = Regex("(?:curs[aă])\\s*:[^\\n]*\\n[^\\n]*\\n([^\\n]+)", RegexOption.IGNORE_CASE)
+    private val destinationPattern = Regex("(?:curs[aă])\\s*:[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): RideOffer? {
         val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ')

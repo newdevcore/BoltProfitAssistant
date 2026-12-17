@@ -2,7 +2,7 @@
 
 Aplicație Android nativă Kotlin/Jetpack Compose pentru analiza locală a ofertelor Bolt Driver.
 
-Codul sursă complet se află în arhiva `source/BoltProfitAssistant-src.zip`. Workflow-ul GitHub Actions dezarhivează proiectul, rulează testele unitare și construiește APK-ul debug.
+Încarcă arhiva `BoltProfitAssistant-src.zip` în rădăcina repository-ului. GitHub Actions va dezarhiva proiectul, va rula testele unitare și va construi APK-ul debug.
 
 Funcții implementate în cod:
 - monitorizare prin Accessibility Service și captură MediaProjection cu acordul Android;

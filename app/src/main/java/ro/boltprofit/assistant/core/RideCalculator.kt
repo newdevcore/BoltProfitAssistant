@@ -1,6 +1,13 @@
 package ro.boltprofit.assistant.core
 
-data class RideOffer(val fareLei: Double, val pickupKm: Double?, val tripKm: Double?, val durationMinutes: Int? = null, val destination: String? = null)
+data class RideOffer(
+    val fareLei: Double,
+    val pickupKm: Double?,
+    val tripKm: Double?,
+    val durationMinutes: Int? = null,
+    val destination: String? = null,
+    val isExclusive: Boolean = false
+)
 data class VehicleCosts(
     val consumptionLitersPer100Km: Double = 7.0,
     val fuelPriceLeiPerLiter: Double = 7.5,

@@ -92,7 +92,7 @@ class BoltAccessibilityService : AccessibilityService() {
         if (platform == PLATFORM_UBER) UberOfferParser.parse(text) else BoltOfferParser.parse(text)
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
-        val fingerprint = "$platform|${offer.fareLei}|${offer.pickupKm}|${offer.tripKm}|${offer.durationMinutes}"
+        val fingerprint = "$platform|${offer.fareLei}|${offer.pickupKm}|${offer.tripKm}|${offer.durationMinutes}|exclusive=${offer.isExclusive}"
         val now = SystemClock.elapsedRealtime()
         if (fingerprint == lastFingerprint && now - lastFingerprintAt < DUPLICATE_WINDOW_MS) return
         lastFingerprint = fingerprint
@@ -129,7 +129,8 @@ class BoltAccessibilityService : AccessibilityService() {
                         verdict = analysis.verdict.name,
                         rawOcrText = rawText.take(4000),
                         platform = platform,
-                        decisionStatus = "ÎN AȘTEPTARE"
+                        decisionStatus = "ÎN AȘTEPTARE",
+                        isExclusive = offer.isExclusive
                     )
                 )
                 mainHandler.post {

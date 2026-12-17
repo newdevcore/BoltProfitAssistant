@@ -1,37 +1,220 @@
 package ro.boltprofit.assistant
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import ro.boltprofit.assistant.data.AppDatabase
+import ro.boltprofit.assistant.data.RideRecord
 import ro.boltprofit.assistant.service.BoltAccessibilityService
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private val AppBackground = Color(0xFF080A09)
+private val Panel = Color(0xFF171A18)
+private val PanelRaised = Color(0xFF202421)
+private val BoltGreen = Color(0xFF20C477)
+private val Muted = Color(0xFF9BA39E)
+private val SoftWhite = Color(0xFFF4F6F4)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AppScreen() }
+        setContent { BoltProfitApp() }
+    }
+}
+
+private enum class AppTab { HOME, HISTORY, SETTINGS }
+
+@Composable
+private fun BoltProfitApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(BoltAccessibilityService.PREFS, Context.MODE_PRIVATE) }
+    val rides by AppDatabase.get(context).rideDao().observeAll().collectAsState(initial = emptyList())
+    var selectedTab by remember { mutableStateOf(AppTab.HOME) }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = BoltGreen, onPrimary = Color.Black, background = AppBackground, surface = Panel, onSurface = SoftWhite, secondary = BoltGreen)) {
+        Scaffold(
+            containerColor = AppBackground,
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF111412), contentColor = SoftWhite, tonalElevation = 0.dp) {
+                    NavigationBarItem(selectedTab == AppTab.HOME, { selectedTab = AppTab.HOME }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Acasă") }, colors = navColors())
+                    NavigationBarItem(selectedTab == AppTab.HISTORY, { selectedTab = AppTab.HISTORY }, icon = { Icon(Icons.Filled.History, null) }, label = { Text("Istoric") }, colors = navColors())
+                    NavigationBarItem(selectedTab == AppTab.SETTINGS, { selectedTab = AppTab.SETTINGS }, icon = { Icon(Icons.Filled.Tune, null) }, label = { Text("Setări") }, colors = navColors())
+                }
+            }
+        ) { padding ->
+            when (selectedTab) {
+                AppTab.HOME -> HomeScreen(Modifier.padding(padding), rides, { selectedTab = AppTab.SETTINGS }, context)
+                AppTab.HISTORY -> HistoryScreen(Modifier.padding(padding), rides)
+                AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), prefs, context)
+            }
+        }
     }
 }
 
 @Composable
-private fun AppScreen() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences(BoltAccessibilityService.PREFS, android.content.Context.MODE_PRIVATE) }
-    val rides by AppDatabase.get(context).rideDao().observeAll().collectAsState(initial = emptyList())
+private fun navColors() = NavigationBarItemDefaults.colors(selectedIconColor = BoltGreen, selectedTextColor = BoltGreen, indicatorColor = Color(0xFF183B2A), unselectedIconColor = Muted, unselectedTextColor = Muted)
+
+@Composable
+private fun HomeScreen(modifier: Modifier, rides: List<RideRecord>, onSettings: () -> Unit, context: Context) {
+    val todayStart = remember {
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val todayRides = rides.filter { it.createdAt >= todayStart }
+    val todayNet = todayRides.sumOf { it.netLei }
+    val todayGross = todayRides.sumOf { it.fareLei }
+    val todayKm = todayRides.sumOf { it.totalKm }
+    val money: (Double) -> String = { String.format(Locale("ro", "RO"), "%.2f lei", it) }
+
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text("BOLT PROFIT", color = SoftWhite, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                Text("Asistentul tău de rentabilitate", color = Muted, fontSize = 13.sp)
+            }
+            Surface(shape = CircleShape, color = PanelRaised, onClick = onSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "Setări", tint = SoftWhite, modifier = Modifier.padding(12.dp))
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF173B2A)), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(BoltGreen, CircleShape))
+                    Spacer(Modifier.width(8.dp))
+                    Text("REZUMATUL ZILEI", color = Color(0xFFB8E8CE), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+                Text(money(todayNet), color = SoftWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text("Net estimat din ofertele analizate", color = Color(0xFFB8E8CE), fontSize = 13.sp)
+                HorizontalDivider(color = Color(0xFF37664D))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Metric("Oferte", todayRides.size.toString())
+                    Metric("Brut", money(todayGross))
+                    Metric("Distanță", String.format(Locale("ro", "RO"), "%.1f km", todayKm))
+                }
+            }
+        }
+        Text("Activitate recentă", color = SoftWhite, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        if (rides.isEmpty()) {
+            EmptyState({ Text("↗", color = BoltGreen, fontSize = 30.sp) }, "Încă nu ai oferte analizate", "Când Bolt Profit Assistant detectează o ofertă în Bolt Driver, analiza va apărea aici.")
+        } else rides.take(3).forEach { RideCard(it) }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Monitorizare Bolt Driver", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Activează serviciul de accesibilitate și permisiunea de afișare peste alte aplicații.", color = Muted, fontSize = 13.sp)
+                Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {
+                    Text("Configurează monitorizarea", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, color = Color(0xFFB8E8CE), fontSize = 11.sp)
+        Text(value, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun HistoryScreen(modifier: Modifier, rides: List<RideRecord>) {
+    val money = { value: Double -> String.format(Locale("ro", "RO"), "%.2f lei", value) }
+    Column(modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(18.dp))
+        Text("Istoric", color = SoftWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Toate ofertele analizate pe acest dispozitiv", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryTile("Oferte", rides.size.toString(), Modifier.weight(1f))
+            SummaryTile("Net estimat", money(rides.sumOf { it.netLei }), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(16.dp))
+        if (rides.isEmpty()) {
+            EmptyState({ Icon(Icons.Filled.History, null, tint = BoltGreen, modifier = Modifier.size(30.dp)) }, "Istoricul este gol", "Ofertele recunoscute și analizate vor fi salvate automat aici.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                items(rides, key = { it.id }) { ride -> RideCard(ride) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryTile(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = Muted, fontSize = 12.sp)
+            Text(value, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun RideCard(ride: RideRecord) {
+    val date = remember(ride.createdAt) { SimpleDateFormat("dd MMM, HH:mm", Locale("ro", "RO")).format(Date(ride.createdAt)) }
+    val accent = if (ride.netLei >= 0) BoltGreen else Color(0xFFFF7777)
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(date, color = Muted, fontSize = 12.sp)
+                Text(ride.verdict, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text(String.format(Locale("ro", "RO"), "%.2f lei", ride.fareLei), color = SoftWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Valoare ofertă", color = Muted, fontSize = 11.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(String.format(Locale("ro", "RO"), "%+.2f lei", ride.netLei), color = accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Net estimat", color = Muted, fontSize = 11.sp)
+                }
+            }
+            HorizontalDivider(color = Color(0xFF303632))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(String.format(Locale("ro", "RO"), "%.1f km total", ride.totalKm), color = Muted, fontSize = 12.sp)
+                Text(String.format(Locale("ro", "RO"), "%.2f lei/km", ride.netLeiPerKm), color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPreferences, context: Context) {
     var consumption by remember { mutableStateOf(prefs.getString("consumption", "7.0") ?: "7.0") }
     var fuel by remember { mutableStateOf(prefs.getString("fuel", "7.50") ?: "7.50") }
     var commission by remember { mutableStateOf(prefs.getString("commission", "0") ?: "0") }
@@ -40,77 +223,73 @@ private fun AppScreen() {
     var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
     var saved by remember { mutableStateOf(false) }
 
-    fun persist() {
-        prefs.edit()
-            .putString("consumption", consumption)
-            .putString("fuel", fuel)
-            .putString("commission", commission)
-            .putString("other_cost", otherCost)
-            .putString("minimum", minimum)
-            .putString("excellent", excellent)
-            .apply()
-        saved = true
-    }
-
-    val netTotal = rides.sumOf { it.netLei }
-    val dateFormat = remember { SimpleDateFormat("dd.MM HH:mm", Locale("ro", "RO")) }
-
-    MaterialTheme(colorScheme = darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF16A36A))) {
-        Scaffold { padding ->
-            Column(
-                Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("Bolt Profit Assistant", style = MaterialTheme.typography.headlineMedium)
-                Text("Analiză locală a ofertelor Bolt Driver", style = MaterialTheme.typography.bodyMedium)
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Statistici salvate", style = MaterialTheme.typography.titleLarge)
-                        Text("Oferte analizate: ${rides.size}")
-                        Text("Net estimat cumulat: ${String.format(Locale("ro", "RO"), "%.2f lei", netTotal)}")
-                    }
-                }
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Costuri și praguri", style = MaterialTheme.typography.titleLarge)
-                        OutlinedTextField(consumption, { consumption = it; saved = false }, label = { Text("Consum (l/100 km)") }, singleLine = true)
-                        OutlinedTextField(fuel, { fuel = it; saved = false }, label = { Text("Preț combustibil (lei/l)") }, singleLine = true)
-                        OutlinedTextField(commission, { commission = it; saved = false }, label = { Text("Comision platformă (%)") }, singleLine = true)
-                        OutlinedTextField(otherCost, { otherCost = it; saved = false }, label = { Text("Alte costuri (lei/km)") }, singleLine = true)
-                        OutlinedTextField(minimum, { minimum = it; saved = false }, label = { Text("Prag minim net (lei/km)") }, singleLine = true)
-                        OutlinedTextField(excellent, { excellent = it; saved = false }, label = { Text("Prag excelent net (lei/km)") }, singleLine = true)
-                        Button(onClick = { persist() }, modifier = Modifier.fillMaxWidth()) { Text("Salvează setările") }
-                        if (saved) Text("Setările au fost salvate pe acest telefon.", color = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Activare monitorizare", style = MaterialTheme.typography.titleLarge)
-                        Text("1. Activează serviciul Bolt Profit Assistant în Accesibilitate.\n2. Permite afișarea peste alte aplicații.\n3. Deschide Bolt Driver și așteaptă o ofertă.")
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Deschide setările de accesibilitate")
-                        }
-                        OutlinedButton(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Permite afișarea peste alte aplicații") }
-                    }
-                }
-                Card {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Istoric oferte", style = MaterialTheme.typography.titleLarge)
-                        if (rides.isEmpty()) Text("Nu există încă oferte analizate.")
-                        rides.take(30).forEach { ride ->
-                            HorizontalDivider()
-                            Text("${dateFormat.format(Date(ride.createdAt))}  •  ${String.format(Locale("ro", "RO"), "%.2f lei", ride.fareLei)}")
-                            Text("${String.format(Locale("ro", "RO"), "%.2f km", ride.totalKm)}  •  ${String.format(Locale("ro", "RO"), "%.2f lei/km", ride.netLeiPerKm)}  •  ${ride.verdict}")
-                        }
-                    }
-                }
-                Text(
-                    "Captura de ecran este procesată local pe dispozitiv pentru recunoașterea textului. Aplicația nu acceptă sau respinge curse și nu apasă butoane în Bolt.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Spacer(Modifier.height(18.dp))
+        Text("Setări", color = SoftWhite, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Configurează costurile reale ale mașinii", color = Muted, fontSize = 13.sp)
+        SettingsGroup("Costuri vehicul") {
+            SettingField(consumption, { consumption = it; saved = false }, "Consum mediu", "litri / 100 km")
+            SettingField(fuel, { fuel = it; saved = false }, "Preț combustibil", "lei / litru")
+            SettingField(commission, { commission = it; saved = false }, "Comision platformă", "%")
+            SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
+        }
+        SettingsGroup("Praguri de rentabilitate") {
+            SettingField(minimum, { minimum = it; saved = false }, "Prag minim", "lei / km")
+            SettingField(excellent, { excellent = it; saved = false }, "Prag excelent", "lei / km")
+        }
+        Button(onClick = {
+            prefs.edit().putString("consumption", consumption).putString("fuel", fuel)
+                .putString("commission", commission).putString("other_cost", otherCost)
+                .putString("minimum", minimum).putString("excellent", excellent).apply()
+            saved = true
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {
+            Text("Salvează setările", fontWeight = FontWeight.Bold)
+        }
+        if (saved) Text("Setările au fost salvate pe telefon.", color = BoltGreen, fontSize = 13.sp)
+        SettingsGroup("Permisiuni și monitorizare") {
+            OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Text("Setări accesibilitate", color = SoftWhite)
             }
+            OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Text("Afișare peste alte aplicații", color = SoftWhite)
+            }
+        }
+        Text("Datele ofertelor și setările sunt păstrate local pe dispozitiv. Rezultatele sunt estimări, nu profit contabil.", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, color = SoftWhite, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingField(value: String, onValueChange: (String) -> Unit, label: String, suffix: String) {
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, label = { Text(label) },
+        trailingIcon = { Text(suffix, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp)) },
+        singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = BoltGreen, unfocusedBorderColor = Color(0xFF424943),
+            focusedLabelColor = BoltGreen, unfocusedLabelColor = Muted,
+            focusedTextColor = SoftWhite, unfocusedTextColor = SoftWhite, cursorColor = BoltGreen
+        )
+    )
+}
+
+@Composable
+private fun EmptyState(icon: @Composable () -> Unit, title: String, body: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            icon()
+            Text(title, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(body, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
 }

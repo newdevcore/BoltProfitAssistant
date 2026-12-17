@@ -72,7 +72,7 @@ object OfferOverlay {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val heading = TextView(appContext).apply {
-                text = if (platform == "UBER") "UBER • ANALIZĂ OFERTĂ" else "BOLT • ANALIZĂ OFERTĂ"
+                text = if (platform == "UBER") (if (offer.isExclusive) "UBER • OFERTĂ EXCLUSIVĂ" else "UBER • ANALIZĂ OFERTĂ") else "BOLT • ANALIZĂ OFERTĂ"
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
@@ -93,7 +93,7 @@ object OfferOverlay {
             card.addView(header)
 
             val fare = TextView(appContext).apply {
-                text = String.format(Locale("ro", "RO"), "%.2f lei", offer.fareLei)
+                text = String.format(Locale("ro", "RO"), "%.2f lei%s", offer.fareLei, if (offer.isExclusive) " • EXCLUSIV" else "")
                 setTextColor(Color.WHITE)
                 textSize = 27f
                 setTypeface(typeface, Typeface.BOLD)

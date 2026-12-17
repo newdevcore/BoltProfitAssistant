@@ -92,7 +92,7 @@ private fun HomeScreen(modifier: Modifier, rides: List<RideRecord>, onSettings: 
         }.timeInMillis
     }
     val todayRides = rides.filter { it.createdAt >= todayStart }
-    val todayNet = todayRides.sumOf { it.netLei }
+    val todayNet = todayRides.filter { it.decisionStatus == "ACCEPTATĂ" }.sumOf { it.netLei }
     val todayGross = todayRides.sumOf { it.fareLei }
     val todayKm = todayRides.sumOf { it.totalKm }
     val money: (Double) -> String = { String.format(Locale("ro", "RO"), "%.2f lei", it) }
@@ -161,7 +161,7 @@ private fun HistoryScreen(modifier: Modifier, rides: List<RideRecord>) {
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SummaryTile("Oferte", rides.size.toString(), Modifier.weight(1f))
-            SummaryTile("Net estimat", money(rides.sumOf { it.netLei }), Modifier.weight(1f))
+            SummaryTile("Net estimat", money(rides.filter { it.decisionStatus == "ACCEPTATĂ" }.sumOf { it.netLei }), Modifier.weight(1f))
         }
         Spacer(Modifier.height(16.dp))
         if (rides.isEmpty()) {
@@ -195,7 +195,10 @@ private fun RideCard(ride: RideRecord) {
                     Text(ride.platform, color = if (ride.platform == "UBER") Color(0xFF9CC7FF) else BoltGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(date, color = Muted, fontSize = 12.sp)
                 }
-                Column(horizontalAlignment = Alignment.End) {\n                    Text(ride.decisionStatus, color = when (ride.decisionStatus) { "ACCEPTATĂ" -> BoltGreen; "REFUZATĂ" -> Color(0xFFFF7777); "NEACCEPTATĂ" -> Color(0xFFFFB74D); else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)\n                    Text(ride.verdict, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)\n                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(ride.decisionStatus, color = when (ride.decisionStatus) { "ACCEPTATĂ" -> BoltGreen; "REFUZATĂ" -> Color(0xFFFF7777); "NEACCEPTATĂ" -> Color(0xFFFFB74D); else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(ride.verdict, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
@@ -224,7 +227,8 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
     var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "") ?: "") }
     var otherCost by remember { mutableStateOf(prefs.getString("other_cost", "0") ?: "0") }
     var minimum by remember { mutableStateOf(prefs.getString("minimum", "2.0") ?: "2.0") }
-    var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }\n    var overlayTimeout by remember { mutableStateOf(prefs.getInt("overlay_timeout_seconds", 15).toString()) }
+    var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
+    var overlayTimeout by remember { mutableStateOf(prefs.getInt("overlay_timeout_seconds", 15).toString()) }
     var saved by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -239,7 +243,11 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
             Text("Introdu comisionul real din contractul/raportul Uber. Dacă rămâne necompletat, ofertele Uber vor apărea ca date incomplete, fără profit inventat.", color = Muted, fontSize = 11.sp)
             SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
         }
-        SettingsGroup("Afișare overlay") {\n            SettingField(overlayTimeout, { overlayTimeout = it.filter(Char::isDigit).take(3); saved = false }, "Închidere automată după", "secunde")\n            Text("Alege între 3 și 120 de secunde. Overlay-ul poate fi închis oricând apăsând butonul X.", color = Muted, fontSize = 11.sp)\n        }\n        SettingsGroup("Praguri de rentabilitate") {
+        SettingsGroup("Afișare overlay") {
+            SettingField(overlayTimeout, { overlayTimeout = it.filter(Char::isDigit).take(3); saved = false }, "Închidere automată după", "secunde")
+            Text("Alege între 3 și 120 de secunde. Overlay-ul poate fi închis oricând apăsând butonul X.", color = Muted, fontSize = 11.sp)
+        }
+        SettingsGroup("Praguri de rentabilitate") {
             SettingField(minimum, { minimum = it; saved = false }, "Prag minim", "lei / km")
             SettingField(excellent, { excellent = it; saved = false }, "Prag excelent", "lei / km")
         }
@@ -250,7 +258,8 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
                 .putString("commission_uber", commissionUber)
                 .putBoolean("commission_uber_configured", commissionUber.toDoubleOrNull()?.let { it in 0.0..100.0 } == true)
                 .putString("other_cost", otherCost)
-                .putString("minimum", minimum).putString("excellent", excellent)\n                .putInt("overlay_timeout_seconds", (overlayTimeout.toIntOrNull() ?: 15).coerceIn(3, 120)).apply()
+                .putString("minimum", minimum).putString("excellent", excellent)
+                .putInt("overlay_timeout_seconds", (overlayTimeout.toIntOrNull() ?: 15).coerceIn(3, 120)).apply()
             saved = true
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {
             Text("Salvează setările", fontWeight = FontWeight.Bold)

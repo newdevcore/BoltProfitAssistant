@@ -1,28 +1,33 @@
-# Bolt Profit Assistant – Android
+# Ride Profit Assistant – Android
 
-Aplicație Android Kotlin pentru analiza locală a ofertelor afișate în Bolt Driver.
+Aplicație Android Kotlin pentru analizarea locală a ofertelor afișate în Bolt Driver și Uber Driver.
 
-## Funcționalități implementate în cod
-- Accessibility Service filtrat pe pachetul Bolt Driver `ee.mtakso.driver`.
-- Citirea textului expus de arborele de accesibilitate.
-- Captură de ecran prin API-ul AccessibilityService pe Android 11+ și recunoaștere locală ML Kit când textul accesibilității nu poate fi parsat.
-- Calculul estimării nete pe baza consumului, prețului carburantului, comisionului, altor costuri și pragurilor configurate.
-- Overlay cu rezultatul analizei.
-- Persistarea analizelor în Room și afișarea istoricului local.
-- Setări persistente pe dispozitiv.
+## Platforme și identificarea ofertelor
+- Bolt Driver Android package: `ee.mtakso.driver`
+- Uber Driver Android package: `com.ubercab.driver`
+- AccessibilityService monitorizează doar aceste aplicații.
+- Citește textul expus de arborele de accesibilitate; folosește OCR local ML Kit pe Android 11+ dacă textul nu poate fi parsat.
+- Parserul Uber cere tarif explicit în RON/lei, distanța de preluare și distanța cursei. Ofertele incomplete sunt respinse și nu primesc un verdict de profit.
+
+## Calcul și istoric
+- Costurile vehiculului sunt configurate local.
+- Comisioanele Bolt și Uber sunt setări separate.
+- Pentru Uber, comisionul trebuie introdus explicit și salvat; până atunci analiza apare ca incompletă, fără să prezinte un profit net fictiv.
+- Istoricul păstrează platforma fiecărei oferte (BOLT/UBER).
+- Room migration 1→2 adaugă platforma și păstrează istoricul existent.
 
 ## Configurare
 1. Instalează APK-ul.
-2. Introdu consumul real al mașinii, prețul carburantului, comisionul aplicabil și costurile suplimentare.
-3. Apasă „Salvează setările”.
-4. Activează serviciul Bolt Profit Assistant în Setări Android → Accesibilitate.
+2. Configurează consumul, carburantul, costurile/km și comisioanele reale pentru fiecare platformă.
+3. Salvează setările.
+4. Activează Ride Profit Assistant în Setări Android → Accesibilitate.
 5. Acordă permisiunea „Afișare peste alte aplicații”.
-6. Deschide Bolt Driver și așteaptă afișarea unei oferte.
+6. Deschide Bolt Driver sau Uber Driver și așteaptă o ofertă.
 
-## Limitări care necesită validare pe dispozitiv
-- Parserul trebuie calibrat pe capturi reale ale ofertelor Bolt Driver din România. Formatul poate varia în funcție de versiune, tipul ofertei și setările aplicației.
-- Dacă sunt detectate două distanțe, codul presupune că prima este preluarea și a doua este cursa. Dacă este afișată una singură, o tratează ca distanță a cursei. Acest lucru trebuie confirmat pe capturi reale.
-- Calculul este o estimare bazată pe costurile introduse de utilizator, nu o garanție a profitului real.
-- Aplicația nu acceptă, nu refuză și nu controlează cursele Bolt.
-- Captura Accessibility este disponibilă pe Android 11+ și poate eșua pentru ferestre securizate sau din restricții ale sistemului.
-- Build-ul debug nu este un release Play Store și poate afișa avertismente Play Protect.
+## Limite importante
+- OCR-ul și formatul cardurilor trebuie validate pe versiunea instalată local a Uber Driver. Screenshot-ul furnizat este folosit pentru testarea parserului, nu ca sursă de date de producție.
+- Interfața Uber poate varia după oraș, tipul cursei, versiunea aplicației și experimentele de produs. Orice layout necunoscut este ignorat până la calibrare; nu sunt inventate distanțe.
+- Valoarea afișată în oferta Uber este tratată ca suma brută de intrare în calculator. Comisionul Uber se scade numai conform procentului real introdus de utilizator. Confirmă în raportul tău Uber dacă acel tarif este înainte sau după taxa Uber pentru a evita dubla scădere.
+- Istoricul de curse și plățile contului Uber nu sunt sincronizate prin API în această versiune. Monitorizarea ofertelor înseamnă doar citirea locală a cardului de ofertă afișat.
+- Aplicația nu acceptă, nu refuză și nu apasă butoane în aplicațiile platformelor.
+- Rezultatele sunt estimări bazate pe costurile configurate, nu profit contabil sau garanție de venit.

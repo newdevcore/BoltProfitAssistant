@@ -248,6 +248,7 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
                 .putString("commission", commissionBolt)
                 .putString("commission_bolt", commissionBolt)
                 .putString("commission_uber", commissionUber)
+                .putBoolean("commission_uber_configured", commissionUber.toDoubleOrNull()?.let { it in 0.0..100.0 } == true)
                 .putString("other_cost", otherCost)
                 .putString("minimum", minimum).putString("excellent", excellent).apply()
             saved = true

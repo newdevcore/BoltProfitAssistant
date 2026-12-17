@@ -198,8 +198,8 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
         if (node == null) return
-        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\\n') }
-        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\\n') }
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
         for (i in 0 until node.childCount) collectText(node.getChild(i), out)
     }
 

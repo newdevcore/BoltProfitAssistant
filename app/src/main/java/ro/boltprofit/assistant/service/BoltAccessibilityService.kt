@@ -51,9 +51,9 @@ class BoltAccessibilityService : AccessibilityService() {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
         }
-        resolveOfferDecision(platform, eventText, event.eventType)
-
         val screenText = buildString { collectText(rootInActiveWindow, this) }
+        resolveOfferDecision(platform, eventText, screenText, event.eventType)
+
         parseOffer(platform, screenText)?.let {
             handleOffer(platform, it, screenText)
             return
@@ -144,19 +144,21 @@ class BoltAccessibilityService : AccessibilityService() {
         Log.i(TAG, "$platform offer recorded: fare=${offer.fareLei}; km=${analysis.totalKm}; verdict=${analysis.verdict}")
     }
 
-    private fun resolveOfferDecision(platform: String, eventText: String, eventType: Int) {
+    private fun resolveOfferDecision(platform: String, eventText: String, screenText: String, eventType: Int) {
         val id = pendingOfferId ?: return
         if (pendingPlatform != platform) return
-        val text = eventText.lowercase(Locale.ROOT)
+        val event = eventText.lowercase(Locale.ROOT)
+        val screen = screenText.lowercase(Locale.ROOT)
         val clicked = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
-        val rejected = clicked && listOf("refuz", "reject", "decline", "nu accept", "dismiss").any(text::contains)
-        val accepted = clicked && listOf("acceptă", "accepta", "accept", "confirmă", "confirma").any(text::contains)
+        val rejected = clicked && listOf("refuz", "reject", "decline", "nu accept", "dismiss").any(event::contains)
+        val accepted = clicked && listOf("acceptă", "accepta", "accept", "confirmă", "confirma").any(event::contains)
         val acceptedScreen = listOf(
             "cursă în desfășurare", "cursa in desfasurare",
             "în drum spre pasager", "in drum spre pasager",
-            "start trip", "trip started", "pasagerul", "navighează către"
-        ).any(text::contains)
-        val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(text::contains)
+            "mergi la pasager", "start trip", "trip started",
+            "navighează către pasager", "navigate to pickup"
+        ).any(screen::contains)
+        val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
             rejected -> updateDecision(id, "REFUZATĂ")
             accepted || acceptedScreen -> updateDecision(id, "ACCEPTATĂ")

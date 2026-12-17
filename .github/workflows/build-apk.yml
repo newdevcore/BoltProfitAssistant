@@ -12,35 +12,21 @@ jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout source archive
+      - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Extract Android project
+      - name: Extract source archive
         run: unzip -q BoltProfitAssistant-src.zip -d appsrc
-      - name: Fix Android accessibility description and Bolt Driver package
+      - name: Overlay maintained Android source from repository
+        run: cp -a app/. appsrc/app/
+      - name: Ensure accessibility description resource
         working-directory: appsrc
         shell: bash
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          xml = Path("app/src/main/res/xml/bolt_accessibility_config.xml")
-          text = xml.read_text(encoding="utf-8")
-          text, count = re.subn(r'android:description="[^"]*"', 'android:description="@string/accessibility_service_description"', text, count=1)
-          if count != 1:
-              raise SystemExit("Expected accessibility description attribute was not found exactly once")
-          xml.write_text(text, encoding="utf-8")
-          service = Path("app/src/main/java/ro/boltprofit/assistant/service/BoltAccessibilityService.kt")
-          code = service.read_text(encoding="utf-8")
-          code, count = re.subn(r'const val BOLT_PACKAGE = "[^"]+"', 'const val BOLT_PACKAGE = "ee.mtakso.driver"', code, count=1)
-          if count != 1:
-              raise SystemExit("Expected Bolt package constant was not found exactly once")
-          service.write_text(code, encoding="utf-8")
-          PY
           mkdir -p app/src/main/res/values
           cat > app/src/main/res/values/strings.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>
+              <string name="accessibility_service_description">Analizează local ofertele Bolt Driver pentru estimarea rentabilității.</string>
           </resources>
           EOF
       - name: Set up JDK 17
@@ -52,7 +38,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'

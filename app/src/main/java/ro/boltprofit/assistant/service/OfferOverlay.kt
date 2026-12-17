@@ -2,9 +2,15 @@ package ro.boltprofit.assistant.service
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import ro.boltprofit.assistant.core.RideAnalysis
 import ro.boltprofit.assistant.core.RideCalculator
@@ -12,8 +18,17 @@ import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.VehicleCosts
 import java.util.Locale
 
+/**
+ * Compact, touchable offer card. It intentionally does not cover the whole screen:
+ * the driver can still see the platform offer and can dismiss this card explicitly.
+ */
 object OfferOverlay {
-    private var view: TextView? = null
+    private const val PREFS = "bolt_profit_settings"
+    private const val DEFAULT_TIMEOUT_SECONDS = 15
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var overlayView: View? = null
+    private var windowManager: WindowManager? = null
+    private var dismissRunnable: Runnable? = null
 
     fun show(context: Context, offer: RideOffer, sourceText: String, costs: VehicleCosts, platform: String = "BOLT") {
         showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform)
@@ -25,41 +40,144 @@ object OfferOverlay {
 
     private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
-        val verdict = when (analysis.verdict) {
-            ro.boltprofit.assistant.core.Verdict.EXCELLENT -> "EXCELENTĂ"
-            ro.boltprofit.assistant.core.Verdict.ACCEPTABLE -> "ACCEPTABILĂ"
-            ro.boltprofit.assistant.core.Verdict.REJECT -> "NERENTABILĂ"
-            ro.boltprofit.assistant.core.Verdict.INCOMPLETE -> "DATE INCOMPLETE"
+        mainHandler.post {
+            hideNow()
+            val appContext = context.applicationContext
+            val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val accent = when (analysis.verdict) {
+                ro.boltprofit.assistant.core.Verdict.EXCELLENT -> Color.rgb(32, 196, 119)
+                ro.boltprofit.assistant.core.Verdict.ACCEPTABLE -> Color.rgb(245, 184, 55)
+                ro.boltprofit.assistant.core.Verdict.REJECT -> Color.rgb(255, 104, 104)
+                ro.boltprofit.assistant.core.Verdict.INCOMPLETE -> Color.rgb(255, 174, 76)
+            }
+            val verdict = when (analysis.verdict) {
+                ro.boltprofit.assistant.core.Verdict.EXCELLENT -> "EXCELENTĂ"
+                ro.boltprofit.assistant.core.Verdict.ACCEPTABLE -> "ACCEPTABILĂ"
+                ro.boltprofit.assistant.core.Verdict.REJECT -> "NERENTABILĂ"
+                ro.boltprofit.assistant.core.Verdict.INCOMPLETE -> "DATE INCOMPLETE"
+            }
+            val card = LinearLayout(appContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(appContext, 16), dp(appContext, 13), dp(appContext, 12), dp(appContext, 14))
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(238, 18, 25, 22))
+                    cornerRadius = dp(appContext, 18).toFloat()
+                    setStroke(dp(appContext, 2), accent)
+                }
+                elevation = dp(appContext, 12).toFloat()
+            }
+
+            val header = LinearLayout(appContext).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val heading = TextView(appContext).apply {
+                text = if (platform == "UBER") "UBER • ANALIZĂ OFERTĂ" else "BOLT • ANALIZĂ OFERTĂ"
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            header.addView(heading, LinearLayout.LayoutParams(0, dp(appContext, 38), 1f))
+            val close = ImageButton(appContext).apply {
+                contentDescription = "Închide analiza"
+                setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                setColorFilter(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(70, 255, 255, 255))
+                    cornerRadius = dp(appContext, 24).toFloat()
+                }
+                setPadding(dp(appContext, 8), dp(appContext, 8), dp(appContext, 8), dp(appContext, 8))
+                setOnClickListener { hide(appContext) }
+            }
+            header.addView(close, LinearLayout.LayoutParams(dp(appContext, 38), dp(appContext, 38)))
+            card.addView(header)
+
+            val fare = TextView(appContext).apply {
+                text = String.format(Locale("ro", "RO"), "%.2f lei", offer.fareLei)
+                setTextColor(Color.WHITE)
+                textSize = 27f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, dp(appContext, 4), 0, dp(appContext, 2))
+            }
+            card.addView(fare)
+
+            val perKm = TextView(appContext).apply {
+                text = String.format(Locale("ro", "RO"), "%.2f lei/km • %s", analysis.netLeiPerKm, verdict)
+                setTextColor(accent)
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            card.addView(perKm)
+
+            val divider = View(appContext).apply { setBackgroundColor(Color.argb(70, 255, 255, 255)) }
+            val dividerParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(appContext, 1)).apply {
+                topMargin = dp(appContext, 10); bottomMargin = dp(appContext, 9)
+            }
+            card.addView(divider, dividerParams)
+
+            val distance = TextView(appContext).apply {
+                text = String.format(
+                    Locale("ro", "RO"),
+                    "Preluare  %.1f km     Cursă  %.1f km\nTotal  %.1f km",
+                    offer.pickupKm ?: 0.0, offer.tripKm ?: 0.0, analysis.totalKm
+                )
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setLineSpacing(dp(appContext, 3).toFloat(), 1f)
+            }
+            card.addView(distance)
+
+            val net = TextView(appContext).apply {
+                text = String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
+                setTextColor(accent)
+                textSize = 17f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(0, dp(appContext, 9), 0, 0)
+            }
+            card.addView(net)
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                x = dp(appContext, 12)
+                y = dp(appContext, 105)
+                width = appContext.resources.displayMetrics.widthPixels - dp(appContext, 24)
+            }
+
+            try {
+                wm.addView(card, params)
+                overlayView = card
+                windowManager = wm
+                val timeout = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getInt("overlay_timeout_seconds", DEFAULT_TIMEOUT_SECONDS)
+                    .coerceIn(3, 120)
+                val runnable = Runnable { hideNow() }
+                dismissRunnable = runnable
+                mainHandler.postDelayed(runnable, timeout * 1000L)
+            } catch (_: Exception) {
+                overlayView = null
+                windowManager = null
+            }
         }
-        val label = TextView(context).apply {
-            text = String.format(
-                Locale("ro", "RO"),
-                "%s PROFIT  |  %.2f lei\nPickup: %.1f km + cursa: %.1f km\nTotal: %.1f km  |  %.2f lei/km\nNet estimat: %.2f lei  |  %s",
-                platform, offer.fareLei, offer.pickupKm ?: 0.0, offer.tripKm ?: 0.0,
-                analysis.totalKm, analysis.netLeiPerKm, analysis.netLei, verdict
-            )
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            setPadding(22, 16, 22, 16)
-            setBackgroundColor(when (analysis.verdict) {
-                ro.boltprofit.assistant.core.Verdict.EXCELLENT -> Color.rgb(14, 120, 75)
-                ro.boltprofit.assistant.core.Verdict.ACCEPTABLE -> Color.rgb(150, 105, 0)
-                else -> Color.rgb(150, 45, 45)
-            })
-        }
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP; y = 90 }
-        hide(context)
-        try { wm.addView(label, params); view = label } catch (_: Exception) { view = null }
     }
 
     fun hide(context: Context) {
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        try { view?.let { wm.removeView(it) } } catch (_: Exception) { } finally { view = null }
+        mainHandler.post { hideNow() }
     }
+
+    private fun hideNow() {
+        dismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        dismissRunnable = null
+        try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
+        overlayView = null
+        windowManager = null
+    }
+
+    private fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt()
 }

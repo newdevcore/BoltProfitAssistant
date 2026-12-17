@@ -16,5 +16,6 @@ data class RideRecord(
     val verdict: String,
     val rawOcrText: String? = null,
     val platform: String = "BOLT",
-    val decisionStatus: String = "NECONFIRMATA"
+    val decisionStatus: String = "NECONFIRMATA",
+    val isExclusive: Boolean = false
 )

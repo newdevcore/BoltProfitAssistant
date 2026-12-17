@@ -16,8 +16,32 @@ jobs:
         uses: actions/checkout@v4
       - name: Extract Android project
         run: unzip -q BoltProfitAssistant-src.zip -d appsrc
+      - name: Fix Android accessibility description resource
+        working-directory: appsrc
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          xml = Path("app/src/main/res/xml/bolt_accessibility_config.xml")
+          text = xml.read_text(encoding="utf-8")
+          text, count = re.subn(r'android:description="[^"]*"', 'android:description="@string/accessibility_service_description"', text, count=1)
+          if count != 1:
+              raise SystemExit("Expected accessibility description attribute was not found exactly once")
+          xml.write_text(text, encoding="utf-8")
+          values = Path("app/src/main/res/values")
+          values.mkdir(parents=True, exist_ok=True)
+          strings = values / "strings.xml"
+          if strings.exists():
+              existing = strings.read_text(encoding="utf-8")
+              if "accessibility_service_description" not in existing:
+                  existing = existing.replace("</resources>", '    <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>\\n</resources>')
+                  strings.write_text(existing, encoding="utf-8")
+          else:
+              strings.write_text('<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n    <string name="accessibility_service_description">Analizează local textul ofertelor afișate în Bolt Driver pentru estimarea rentabilității.</string>\\n</resources>\\n', encoding="utf-8")
+          PY
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'

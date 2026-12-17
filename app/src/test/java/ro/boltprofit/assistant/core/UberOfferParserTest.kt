@@ -6,8 +6,19 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class UberOfferParserTest {
-    private val screenshotText = """
+    private val exclusiveOffer = """
         UberX Exclusiv
+        16,05 RON
+        Est. 2,98 RON/km
+        Câștig net (fără comisionul Uber)
+        La 4 min. (1.3 km) distanță
+        Piața Victoriei 4, Ploiești
+        Cursă: 7 min. (4.1 km)
+        Strada Vintileanca 12, Ploiești
+    """.trimIndent()
+
+    private val standardOffer = """
+        UberX
         37,61 RON
         Est. 1,61 RON/km
         Câștig net (fără comisionul Uber)
@@ -17,8 +28,18 @@ class UberOfferParserTest {
         Otopeni
     """.trimIndent()
 
-    @Test fun parsesRomanianUberOfferCard() {
-        val offer = UberOfferParser.parse(screenshotText)
+    @Test fun parsesRomanianUberExclusiveOffer() {
+        val offer = UberOfferParser.parse(exclusiveOffer)
+        assertNotNull(offer)
+        assertEquals(16.05, offer!!.fareLei, 0.001)
+        assertEquals(1.3, offer.pickupKm!!, 0.001)
+        assertEquals(4.1, offer.tripKm!!, 0.001)
+        assertEquals(7, offer.durationMinutes)
+        assertEquals("Strada Vintileanca 12, Ploiești", offer.destination)
+    }
+
+    @Test fun parsesRomanianStandardUberOffer() {
+        val offer = UberOfferParser.parse(standardOffer)
         assertNotNull(offer)
         assertEquals(37.61, offer!!.fareLei, 0.001)
         assertEquals(0.7, offer.pickupKm!!, 0.001)
@@ -27,12 +48,29 @@ class UberOfferParserTest {
         assertEquals("Otopeni", offer.destination)
     }
 
-    @Test fun rejectsOfferWhenPickupOrTripDistanceMissing() {
-        assertNull(UberOfferParser.parse("37,61 RON Cursă: 31 min. (22.6 km)"))
-        assertNull(UberOfferParser.parse("37,61 RON La 3 min. (0.7 km) distanță"))
+    @Test fun ignoresMapDistancesBeforeTheFare() {
+        val text = """
+            20.9 km până la destinație
+            hartă 12 km
+            UberX Exclusiv
+            16,05 RON
+            La 4 min. (1.3 km) distanță
+            Piața Victoriei 4, Ploiești
+            Cursă: 7 min. (4.1 km)
+            Strada Vintileanca 12, Ploiești
+        """.trimIndent()
+        val offer = UberOfferParser.parse(text)
+        assertNotNull(offer)
+        assertEquals(1.3, offer!!.pickupKm!!, 0.001)
+        assertEquals(4.1, offer.tripKm!!, 0.001)
     }
 
-    @Test fun rejectsTextWithoutCurrencyAndFare() {
-        assertNull(UberOfferParser.parse("La 3 min. (0.7 km) distanță Cursă: 31 min. (22.6 km)"))
+    @Test fun rejectsOfferWhenPickupOrTripDistanceMissing() {
+        assertNull(UberOfferParser.parse("16,05 RON Cursă: 7 min. (4.1 km)"))
+        assertNull(UberOfferParser.parse("16,05 RON La 4 min. (1.3 km) distanță"))
+    }
+
+    @Test fun rejectsTextWithoutFare() {
+        assertNull(UberOfferParser.parse("La 4 min. (1.3 km) distanță Cursă: 7 min. (4.1 km)"))
     }
 }

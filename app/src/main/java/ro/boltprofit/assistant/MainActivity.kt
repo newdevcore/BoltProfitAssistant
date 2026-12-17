@@ -221,7 +221,7 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
     var consumption by remember { mutableStateOf(prefs.getString("consumption", "7.0") ?: "7.0") }
     var fuel by remember { mutableStateOf(prefs.getString("fuel", "7.50") ?: "7.50") }
     var commissionBolt by remember { mutableStateOf(prefs.getString("commission_bolt", prefs.getString("commission", "0")) ?: "0") }
-    var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "0") ?: "0") }
+    var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "") ?: "") }
     var otherCost by remember { mutableStateOf(prefs.getString("other_cost", "0") ?: "0") }
     var minimum by remember { mutableStateOf(prefs.getString("minimum", "2.0") ?: "2.0") }
     var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
@@ -235,7 +235,8 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
             SettingField(consumption, { consumption = it; saved = false }, "Consum mediu", "litri / 100 km")
             SettingField(fuel, { fuel = it; saved = false }, "Preț combustibil", "lei / litru")
             SettingField(commissionBolt, { commissionBolt = it; saved = false }, "Comision Bolt", "%")
-            SettingField(commissionUber, { commissionUber = it; saved = false }, "Comision Uber", "%")
+            SettingField(commissionUber, { commissionUber = it; saved = false }, "Comision Uber (obligatoriu)", "%")
+            Text("Introdu comisionul real din contractul/raportul Uber. Dacă rămâne necompletat, ofertele Uber vor apărea ca date incomplete, fără profit inventat.", color = Muted, fontSize = 11.sp)
             SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
         }
         SettingsGroup("Praguri de rentabilitate") {

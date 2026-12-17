@@ -87,6 +87,7 @@ class BoltAccessibilityService : AccessibilityService() {
             consumptionLitersPer100Km = prefs.getString("consumption", "7.0")!!.toDoubleOrNull() ?: 7.0,
             fuelPriceLeiPerLiter = prefs.getString("fuel", "7.50")!!.toDoubleOrNull() ?: 7.5,
             platformCommissionPercent = prefs.getString(commissionKey, legacyCommission.toString())!!.toDoubleOrNull() ?: legacyCommission,
+            commissionConfigured = platform != PLATFORM_UBER || prefs.getBoolean("commission_uber_configured", false),
             otherCostLeiPerKm = prefs.getString("other_cost", "0")!!.toDoubleOrNull() ?: 0.0,
             minimumLeiPerKm = prefs.getString("minimum", "2.0")!!.toDoubleOrNull() ?: 2.0,
             excellentLeiPerKm = prefs.getString("excellent", "3.0")!!.toDoubleOrNull() ?: 3.0

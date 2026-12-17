@@ -191,7 +191,10 @@ private fun RideCard(ride: RideRecord) {
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(date, color = Muted, fontSize = 12.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ride.platform, color = if (ride.platform == "UBER") Color(0xFF9CC7FF) else BoltGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(date, color = Muted, fontSize = 12.sp)
+                }
                 Text(ride.verdict, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +220,8 @@ private fun RideCard(ride: RideRecord) {
 private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPreferences, context: Context) {
     var consumption by remember { mutableStateOf(prefs.getString("consumption", "7.0") ?: "7.0") }
     var fuel by remember { mutableStateOf(prefs.getString("fuel", "7.50") ?: "7.50") }
-    var commission by remember { mutableStateOf(prefs.getString("commission", "0") ?: "0") }
+    var commissionBolt by remember { mutableStateOf(prefs.getString("commission_bolt", prefs.getString("commission", "0")) ?: "0") }
+    var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "0") ?: "0") }
     var otherCost by remember { mutableStateOf(prefs.getString("other_cost", "0") ?: "0") }
     var minimum by remember { mutableStateOf(prefs.getString("minimum", "2.0") ?: "2.0") }
     var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
@@ -230,7 +234,8 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
         SettingsGroup("Costuri vehicul") {
             SettingField(consumption, { consumption = it; saved = false }, "Consum mediu", "litri / 100 km")
             SettingField(fuel, { fuel = it; saved = false }, "Preț combustibil", "lei / litru")
-            SettingField(commission, { commission = it; saved = false }, "Comision platformă", "%")
+            SettingField(commissionBolt, { commissionBolt = it; saved = false }, "Comision Bolt", "%")
+            SettingField(commissionUber, { commissionUber = it; saved = false }, "Comision Uber", "%")
             SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
         }
         SettingsGroup("Praguri de rentabilitate") {
@@ -239,7 +244,10 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
         }
         Button(onClick = {
             prefs.edit().putString("consumption", consumption).putString("fuel", fuel)
-                .putString("commission", commission).putString("other_cost", otherCost)
+                .putString("commission", commissionBolt)
+                .putString("commission_bolt", commissionBolt)
+                .putString("commission_uber", commissionUber)
+                .putString("other_cost", otherCost)
                 .putString("minimum", minimum).putString("excellent", excellent).apply()
             saved = true
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = BoltGreen, contentColor = Color.Black), shape = RoundedCornerShape(14.dp)) {

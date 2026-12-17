@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
-import android.view.accessibility.AccessibilityEvent\nimport android.os.Handler\nimport android.os.Looper
+import android.view.accessibility.AccessibilityEvent
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import ro.boltprofit.assistant.core.OcrEngine
 import ro.boltprofit.assistant.core.BoltOfferParser
@@ -23,7 +25,12 @@ import java.util.concurrent.Executors
 
 class BoltAccessibilityService : AccessibilityService() {
     private var lastFingerprint = ""
-    private var lastScreenshotAt = 0L\n    private var lastOfferSeenAt = 0L\n    private var lastOfferId: Long? = null\n    private var lastOfferPlatform: String? = null\n    private val mainHandler = Handler(Looper.getMainLooper())\n    private var offerExpiry: Runnable? = null
+    private var lastScreenshotAt = 0L
+    private var lastOfferSeenAt = 0L
+    private var lastOfferId: Long? = null
+    private var lastOfferPlatform: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var offerExpiry: Runnable? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var ocr: OcrEngine
@@ -159,14 +166,17 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
         if (node == null) return
-        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
-        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('
+') }
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('
+') }
         for (i in 0 until node.childCount) collectText(node.getChild(i), out)
     }
 
     override fun onInterrupt() = Unit
     override fun onDestroy() {
-        offerExpiry?.let { mainHandler.removeCallbacks(it) }\n        if (::ocr.isInitialized) ocr.close()
+        offerExpiry?.let { mainHandler.removeCallbacks(it) }
+        if (::ocr.isInitialized) ocr.close()
         worker.shutdown()
         super.onDestroy()
     }
@@ -179,6 +189,8 @@ class BoltAccessibilityService : AccessibilityService() {
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 1200L\n        private const val DUPLICATE_WINDOW_MS = 8000L\n        private const val OFFER_DECISION_TIMEOUT_MS = 60000L
+        private const val SCREENSHOT_INTERVAL_MS = 1200L
+        private const val DUPLICATE_WINDOW_MS = 8000L
+        private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }
 }

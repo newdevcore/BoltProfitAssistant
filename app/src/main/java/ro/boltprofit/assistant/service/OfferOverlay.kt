@@ -83,13 +83,16 @@ object OfferOverlay {
                 setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
                 setColorFilter(Color.WHITE)
                 background = GradientDrawable().apply {
-                    setColor(Color.argb(70, 255, 255, 255))
+                    setColor(Color.rgb(65, 65, 65))
                     cornerRadius = dp(appContext, 24).toFloat()
                 }
-                setPadding(dp(appContext, 8), dp(appContext, 8), dp(appContext, 8), dp(appContext, 8))
+                isClickable = true
+                isFocusable = true
+                elevation = dp(appContext, 8).toFloat()
+                setPadding(dp(appContext, 10), dp(appContext, 10), dp(appContext, 10), dp(appContext, 10))
                 setOnClickListener { hide(appContext) }
             }
-            header.addView(close, LinearLayout.LayoutParams(dp(appContext, 38), dp(appContext, 38)))
+            header.addView(close, LinearLayout.LayoutParams(dp(appContext, 52), dp(appContext, 52)))
             card.addView(header)
 
             val fare = TextView(appContext).apply {
@@ -153,15 +156,23 @@ object OfferOverlay {
                 wm.addView(card, params)
                 overlayView = card
                 windowManager = wm
-                val timeout = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .getInt("overlay_timeout_seconds", DEFAULT_TIMEOUT_SECONDS)
+
+                // Preferences can be Int or numeric String across app versions.
+                // getInt() throws for String values and previously left an untimed window.
+                val rawTimeout = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .all["overlay_timeout_seconds"]
+                val timeout = (rawTimeout?.toString()?.toIntOrNull() ?: DEFAULT_TIMEOUT_SECONDS)
                     .coerceIn(3, 120)
                 val runnable = Runnable { hideNow() }
                 dismissRunnable = runnable
                 mainHandler.postDelayed(runnable, timeout * 1000L)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                dismissRunnable?.let { mainHandler.removeCallbacks(it) }
+                dismissRunnable = null
+                try { if (card.isAttachedToWindow) wm.removeViewImmediate(card) } catch (_: Exception) { }
                 overlayView = null
                 windowManager = null
+                android.util.Log.e("OfferOverlay", "Could not display/timeout overlay", error)
             }
         }
     }
@@ -173,9 +184,19 @@ object OfferOverlay {
     private fun hideNow() {
         dismissRunnable?.let { mainHandler.removeCallbacks(it) }
         dismissRunnable = null
-        try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
+        val view = overlayView
+        val wm = windowManager
         overlayView = null
         windowManager = null
+        if (view != null && wm != null) {
+            try {
+                if (view.isAttachedToWindow) wm.removeViewImmediate(view)
+            } catch (firstError: Exception) {
+                try { wm.removeView(view) } catch (_: Exception) {
+                    android.util.Log.w("OfferOverlay", "Overlay already detached or could not be removed", firstError)
+                }
+            }
+        }
     }
 
     private fun serviceTypeLabel(type: String): String = when (type) {

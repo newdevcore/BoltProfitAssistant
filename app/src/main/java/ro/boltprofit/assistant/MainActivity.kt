@@ -210,6 +210,18 @@ private fun RideCard(ride: RideRecord) {
                     Text("Net estimat", color = Muted, fontSize = 11.sp)
                 }
             }
+            if (!ride.pickupAddress.isNullOrBlank() || !ride.destinationAddress.isNullOrBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ride.pickupAddress?.takeIf { it.isNotBlank() }?.let {
+                        Text("PRELUARE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(it, color = SoftWhite, fontSize = 13.sp)
+                    }
+                    ride.destinationAddress?.takeIf { it.isNotBlank() }?.let {
+                        Text("DESTINAȚIE", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(it, color = SoftWhite, fontSize = 13.sp)
+                    }
+                }
+            }
             HorizontalDivider(color = Color(0xFF303632))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(String.format(Locale("ro", "RO"), "%.1f km total", ride.totalKm), color = Muted, fontSize = 12.sp)
@@ -226,6 +238,11 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
     var commissionBolt by remember { mutableStateOf(prefs.getString("commission_bolt", prefs.getString("commission", "0")) ?: "0") }
     var commissionUber by remember { mutableStateOf(prefs.getString("commission_uber", "") ?: "") }
     var otherCost by remember { mutableStateOf(prefs.getString("other_cost", "0") ?: "0") }
+    var fleetWeekly by remember { mutableStateOf(prefs.getString("fleet_commission_weekly", "0") ?: "0") }
+    var employmentWeekly by remember { mutableStateOf(prefs.getString("employment_weekly", "0") ?: "0") }
+    var rentWeekly by remember { mutableStateOf(prefs.getString("rent_weekly", "0") ?: "0") }
+    var rentMonthly by remember { mutableStateOf(prefs.getString("rent_monthly", "0") ?: "0") }
+    var expectedWeeklyKm by remember { mutableStateOf(prefs.getString("expected_weekly_km", "") ?: "") }
     var minimum by remember { mutableStateOf(prefs.getString("minimum", "2.0") ?: "2.0") }
     var excellent by remember { mutableStateOf(prefs.getString("excellent", "3.0") ?: "3.0") }
     var overlayTimeout by remember { mutableStateOf(prefs.getInt("overlay_timeout_seconds", 15).toString()) }
@@ -243,6 +260,14 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
             Text("Introdu comisionul real din contractul/raportul Uber. Dacă rămâne necompletat, ofertele Uber vor apărea ca date incomplete, fără profit inventat.", color = Muted, fontSize = 11.sp)
             SettingField(otherCost, { otherCost = it; saved = false }, "Alte costuri", "lei / km")
         }
+        SettingsGroup("Costuri fixe flotă și mașină") {
+            SettingField(fleetWeekly, { fleetWeekly = it; saved = false }, "Comision flotă", "lei / săptămână")
+            SettingField(employmentWeekly, { employmentWeekly = it; saved = false }, "Contract de muncă", "lei / săptămână")
+            SettingField(rentWeekly, { rentWeekly = it; saved = false }, "Chirie auto", "lei / săptămână")
+            SettingField(rentMonthly, { rentMonthly = it; saved = false }, "Chirie auto", "lei / lună")
+            SettingField(expectedWeeklyKm, { expectedWeeklyKm = it; saved = false }, "Kilometri estimați", "km / săptămână")
+            Text("Completează doar varianta de chirie folosită (săptămânală sau lunară). Costurile fixe sunt repartizate pe kilometrii estimați. Dacă ai costuri fixe, kilometrii săptămânali sunt obligatorii pentru un calcul corect.", color = Muted, fontSize = 11.sp)
+        }
         SettingsGroup("Afișare overlay") {
             SettingField(overlayTimeout, { overlayTimeout = it.filter(Char::isDigit).take(3); saved = false }, "Închidere automată după", "secunde")
             Text("Alege între 3 și 120 de secunde. Overlay-ul poate fi închis oricând apăsând butonul X.", color = Muted, fontSize = 11.sp)
@@ -258,6 +283,11 @@ private fun SettingsScreen(modifier: Modifier, prefs: android.content.SharedPref
                 .putString("commission_uber", commissionUber)
                 .putBoolean("commission_uber_configured", commissionUber.toDoubleOrNull()?.let { it in 0.0..100.0 } == true)
                 .putString("other_cost", otherCost)
+                .putString("fleet_commission_weekly", fleetWeekly)
+                .putString("employment_weekly", employmentWeekly)
+                .putString("rent_weekly", rentWeekly)
+                .putString("rent_monthly", rentMonthly)
+                .putString("expected_weekly_km", expectedWeeklyKm)
                 .putString("minimum", minimum).putString("excellent", excellent)
                 .putInt("overlay_timeout_seconds", (overlayTimeout.toIntOrNull() ?: 15).coerceIn(3, 120)).apply()
             saved = true

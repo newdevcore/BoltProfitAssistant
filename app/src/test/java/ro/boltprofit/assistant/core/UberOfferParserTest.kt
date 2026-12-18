@@ -37,7 +37,31 @@ class UberOfferParserTest {
         assertEquals(7, offer.durationMinutes)
         assertEquals("Strada Vintileanca 12, Ploiești", offer.destination)
         assertEquals("Piața Victoriei 4, Ploiești", offer.pickupAddress)
+        @Test fun recognizesUberPetConnectAndPriorityCategories() {
+        val pet = UberOfferParser.parse("""
+            Uber Pet
+            20,00 RON
+            La 3 min. (1.0 km) distanță
+            Strada A 1, Ploiești
+            Cursă: 8 min. (4.0 km)
+            Strada B 2, Ploiești
+        """.trimIndent())
+        assertNotNull(pet)
+        assertEquals("PET", pet!!.serviceType)
+
+        val connect = UberOfferParser.parse("""
+            Uber Connect
+            15,00 RON
+            La 2 min. (0.5 km) distanță
+            Strada A 1, Ploiești
+            Cursă: 6 min. (2.5 km)
+            Strada B 2, Ploiești
+        """.trimIndent())
+        assertNotNull(connect)
+        assertEquals("COLET", connect!!.serviceType)
     }
+
+}
 
     @Test fun parsesRomanianStandardUberOffer() {
         val offer = UberOfferParser.parse(standardOffer)

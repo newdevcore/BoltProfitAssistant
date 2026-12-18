@@ -49,9 +49,14 @@ object BoltOfferParser {
         }
     }
 
-    private fun looksLikeAddress(value: String): Boolean =
-        value.length >= 4 && !Regex("\\d+(?:[,.]\\d+)?\\s*km", RegexOption.IGNORE_CASE).containsMatchIn(value) &&
+    private fun looksLikeAddress(value: String): Boolean {
+        val normalized = value.trim().lowercase(java.util.Locale.ROOT)
+            .replace("ă", "a").replace("â", "a").replace("î", "i")
+            .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+        if (normalized in setOf("destinatie", "preluare", "pickup", "dropoff", "adresa", "address", "cursa", "cursă")) return false
+        return value.length >= 4 && !Regex("\\d+(?:[,.]\\d+)?\\s*km", RegexOption.IGNORE_CASE).containsMatchIn(value) &&
             !Regex("\\d+\\s*(?:min|minut)", RegexOption.IGNORE_CASE).containsMatchIn(value)
+    }
 
     fun parseNumber(raw: String): Double? {
         val value = raw.replace(" ", "")

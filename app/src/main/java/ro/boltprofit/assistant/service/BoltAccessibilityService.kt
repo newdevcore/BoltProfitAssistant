@@ -199,7 +199,8 @@ class BoltAccessibilityService : AccessibilityService() {
                         decisionStatus = "ÎN AȘTEPTARE",
                         isExclusive = offer.isExclusive,
                         pickupAddress = offer.pickupAddress,
-                        destinationAddress = offer.destination
+                        destinationAddress = offer.destination,
+                        serviceType = offer.serviceType
                     )
                 )
                 mainHandler.post {

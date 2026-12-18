@@ -26,7 +26,25 @@ object BoltOfferParser {
         val tripIndex = lines.indexOfFirst { it.contains("curs", true) || it.contains("destina", true) || it.contains("dropoff", true) }
         val pickupAddress = if (pickupIndex >= 0) lines.getOrNull(pickupIndex + 1)?.takeIf(::looksLikeAddress) else null
         val destination = if (tripIndex >= 0) lines.getOrNull(tripIndex + 1)?.takeIf(::looksLikeAddress) else null
-        return RideOffer(fare, pickup, trip, duration, destination, false, pickupAddress)
+        val serviceType = classifyService(normalized)
+        val exclusive = Regex("\\b(exclusiv|priority)\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
+        return RideOffer(fare, pickup, trip, duration, destination, exclusive, pickupAddress, serviceType)
+    }
+
+    private fun classifyService(text: String): String {
+        val value = text.lowercase(java.util.Locale.ROOT)
+            .replace("ă", "a").replace("â", "a").replace("î", "i")
+            .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+        return when {
+            Regex("\\b(pet|animal|animale|transport animale)\\b").containsMatchIn(value) -> "PET"
+            Regex("\\b(colet|colete|delivery|livrare|send|courier|package)\\b").containsMatchIn(value) -> "COLET"
+            Regex("\\b(comfort|confort)\\b").containsMatchIn(value) -> "COMFORT"
+            Regex("\\b(xl|6 locuri|7 locuri|van)\\b").containsMatchIn(value) -> "XL"
+            Regex("\\b(electric|green)\\b").containsMatchIn(value) -> "GREEN"
+            Regex("\\b(priority|prioritara|prioritara)\\b").containsMatchIn(value) -> "PRIORITY"
+            Regex("\\b(women|femei)\\b").containsMatchIn(value) -> "WOMEN"
+            else -> "STANDARD"
+        }
     }
 
     private fun looksLikeAddress(value: String): Boolean =

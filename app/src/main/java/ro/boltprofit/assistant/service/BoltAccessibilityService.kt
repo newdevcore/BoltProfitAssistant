@@ -26,8 +26,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class BoltAccessibilityService : AccessibilityService() {
-    private var lastFingerprint = ""
-    private var lastFingerprintAt = 0L
+    // Cache normalized offer identities because accessibility and OCR can see the same card.
+    private val recentOfferFingerprints = LinkedHashMap<String, Long>()
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
@@ -150,11 +150,34 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
-        val fingerprint = "$platform|${offer.fareLei}|${offer.pickupKm}|${offer.tripKm}|${offer.durationMinutes}|exclusive=${offer.isExclusive}"
         val now = SystemClock.elapsedRealtime()
-        if (fingerprint == lastFingerprint && now - lastFingerprintAt < DUPLICATE_WINDOW_MS) return
-        lastFingerprint = fingerprint
-        lastFingerprintAt = now
+        fun normalizedAddress(value: String?): String =
+            value.orEmpty().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+        val fingerprint = listOf(
+            platform,
+            String.format(Locale.US, "%.2f", offer.fareLei),
+            offer.pickupKm?.let { String.format(Locale.US, "%.1f", it) } ?: "?",
+            offer.tripKm?.let { String.format(Locale.US, "%.1f", it) } ?: "?",
+            normalizedAddress(offer.pickupAddress),
+            normalizedAddress(offer.destination),
+            offer.serviceType,
+            "exclusive=${offer.isExclusive}"
+        ).joinToString("|")
+        synchronized(recentOfferFingerprints) {
+            val iterator = recentOfferFingerprints.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value > DUPLICATE_CACHE_TTL_MS) iterator.remove()
+            }
+            val previousAt = recentOfferFingerprints[fingerprint]
+            if (previousAt != null && now - previousAt < DUPLICATE_WINDOW_MS) {
+                Log.d(TAG, "Ignored duplicate $platform offer event")
+                return
+            }
+            recentOfferFingerprints[fingerprint] = now
+            while (recentOfferFingerprints.size > MAX_RECENT_FINGERPRINTS) {
+                recentOfferFingerprints.remove(recentOfferFingerprints.keys.first())
+            }
+        }
         finalizePreviousOfferAsNotAccepted(platform)
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -298,7 +321,9 @@ class BoltAccessibilityService : AccessibilityService() {
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 1200L
-        private const val DUPLICATE_WINDOW_MS = 8000L
+        private const val DUPLICATE_WINDOW_MS = 20000L
+        private const val DUPLICATE_CACHE_TTL_MS = 120000L
+        private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }
 }

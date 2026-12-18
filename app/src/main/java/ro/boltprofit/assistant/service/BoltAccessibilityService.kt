@@ -44,46 +44,37 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val eventPackage = event?.packageName?.toString().orEmpty()
+        if (event == null) return
+        val eventPackage = event.packageName?.toString().orEmpty()
+        // Critical safety gate: never OCR our own app, the launcher, notifications,
+        // or arbitrary foreground screens. This previously re-read our overlay and
+        // generated a fresh offer from the overlay's own text.
+        val eventPlatform = platformForPackage(eventPackage)
+        if (eventPlatform == null) return
+
+        val activeRoot = rootInActiveWindow
+        val activePackage = activeRoot?.packageName?.toString().orEmpty()
+        if (activePackage != eventPackage) {
+            activeRoot?.recycle()
+            return
+        }
+
         val eventText = buildString {
-            event?.text?.forEach { append(it).append(' ') }
-            event?.contentDescription?.toString()?.let { append(it).append(' ') }
+            event.text?.forEach { append(it).append(' ') }
+            event.contentDescription?.toString()?.let { append(it).append(' ') }
+        }
+        val windowText = StringBuilder()
+        collectText(activeRoot, windowText)
+        activeRoot?.recycle()
+        val combinedText = "$eventText\n$windowText"
+        resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
+        parseOffer(eventPlatform, combinedText)?.let {
+            handleOffer(eventPlatform, it, combinedText)
+            return
         }
 
-        // Driver offer cards may be exposed through a floating/system window while
-        // another app is foreground. Listen globally, but process only attributable offers.
-        val windowsText = StringBuilder()
-        var detectedPlatform: String? = platformForPackage(eventPackage)
-        windows?.forEach { window ->
-            val root = window.root ?: return@forEach
-            val windowText = StringBuilder()
-            collectText(root, windowText)
-            windowsText.append(windowText).append('\n')
-            if (detectedPlatform == null) {
-                detectedPlatform = platformForPackage(root.packageName?.toString().orEmpty())
-            }
-            root.recycle()
-        }
-        if (windowsText.isEmpty()) collectText(rootInActiveWindow, windowsText)
-        val combinedText = "$eventText\n$windowsText"
-        // Do not require the Uber/Bolt package to be the foreground app. Some
-        // offer cards are rendered in system/overlay windows, and package attribution
-        // can be missing. First try accessible text, then OCR the display and infer
-        // the platform from the offer itself.
-        val platform = detectedPlatform ?: platformForOfferText(combinedText)
-        if (platform != null) {
-            resolveOfferDecision(platform, eventText, combinedText, event?.eventType ?: -1)
-            parseOffer(platform, combinedText)?.let {
-                handleOffer(platform, it, combinedText)
-                return
-            }
-        } else {
-            parseOfferWithDetection(combinedText)?.let { (inferredPlatform, offer) ->
-                handleOffer(inferredPlatform, offer, combinedText)
-                return
-            }
-        }
-
+        // Screenshot OCR is only allowed while a Bolt/Uber Driver event is active
+        // and the active window still belongs to that exact driver package.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastScreenshotAt >= SCREENSHOT_INTERVAL_MS) {
@@ -98,25 +89,21 @@ class BoltAccessibilityService : AccessibilityService() {
                         if (bitmap == null) return
                         ocr.read(bitmap, { recognized ->
                             bitmap.recycle()
-                            val parsed = parseOfferWithDetection(recognized, platform)
-                            if (parsed != null) {
-                                handleOffer(parsed.first, parsed.second, recognized)
-                            } else {
-                                Log.d(TAG, "${platform ?: "UNKNOWN"} OCR found no complete offer: ${recognized.take(240)}")
-                            }
-                        }, {
+                            val parsed = parseOffer(eventPlatform, recognized)
+                            if (parsed != null) handleOffer(eventPlatform, parsed, recognized)
+                            else Log.d(TAG, "$eventPlatform OCR found no complete offer: ${recognized.take(240)}")
+                        }, { error ->
                             bitmap.recycle()
-                            Log.e(TAG, "${platform ?: "UNKNOWN"} screenshot OCR failed", it)
+                            Log.e(TAG, "$eventPlatform screenshot OCR failed", error)
                         })
                     }
                     override fun onFailure(errorCode: Int) {
-                        Log.w(TAG, "${platform ?: "UNKNOWN"} screenshot failed: $errorCode")
+                        Log.w(TAG, "$eventPlatform screenshot failed: $errorCode")
                     }
                 })
             }
         }
     }
-
     private fun platformForPackage(packageName: String): String? = when (packageName) {
         UBER_PACKAGE -> PLATFORM_UBER
         BOLT_PACKAGE -> PLATFORM_BOLT
@@ -317,7 +304,7 @@ class BoltAccessibilityService : AccessibilityService() {
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 700L
-        private const val DUPLICATE_WINDOW_MS = 25000L
+        private const val DUPLICATE_WINDOW_MS = 120000L
         private const val DUPLICATE_CACHE_TTL_MS = 120000L
         private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L

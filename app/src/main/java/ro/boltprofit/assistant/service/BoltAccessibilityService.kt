@@ -164,11 +164,14 @@ class BoltAccessibilityService : AccessibilityService() {
             consumptionLitersPer100Km = prefs.getString("consumption", "7.0")?.toDoubleOrNull() ?: 7.0,
             fuelPriceLeiPerLiter = prefs.getString("fuel", "7.50")?.toDoubleOrNull() ?: 7.5,
             platformCommissionPercent = prefs.getString(commissionKey, legacyCommission.toString())?.toDoubleOrNull() ?: legacyCommission,
-            commissionConfigured = (platform != PLATFORM_UBER || prefs.getBoolean("commission_uber_configured", false)) &&
-                (prefs.getString("expected_weekly_km", "")?.toDoubleOrNull()?.let { it > 0.0 } == true ||
-                    listOf("fleet_commission_weekly", "employment_weekly", "rent_weekly", "rent_monthly").all {
-                        (prefs.getString(it, "0")?.toDoubleOrNull() ?: 0.0) == 0.0
-                    }),
+            // Uber's displayed offer amount is already shown as earnings excluding Uber's
+            // commission. Do not block or deduct a second Uber commission here.
+            // Fixed weekly/monthly costs still require an expected weekly distance
+            // so that their per-kilometre allocation is mathematically valid.
+            commissionConfigured = (prefs.getString("expected_weekly_km", "")?.toDoubleOrNull()?.let { it > 0.0 } == true ||
+                listOf("fleet_commission_weekly", "employment_weekly", "rent_weekly", "rent_monthly").all {
+                    (prefs.getString(it, "0")?.toDoubleOrNull() ?: 0.0) == 0.0
+                }),
             fleetCommissionWeeklyLei = prefs.getString("fleet_commission_weekly", "0")?.toDoubleOrNull() ?: 0.0,
             employmentContractWeeklyLei = prefs.getString("employment_weekly", "0")?.toDoubleOrNull() ?: 0.0,
             carRentWeeklyLei = prefs.getString("rent_weekly", "0")?.toDoubleOrNull() ?: 0.0,

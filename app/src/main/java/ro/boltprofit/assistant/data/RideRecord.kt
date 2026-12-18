@@ -19,5 +19,6 @@ data class RideRecord(
     val decisionStatus: String = "NECONFIRMATA",
     val isExclusive: Boolean = false,
     val pickupAddress: String? = null,
-    val destinationAddress: String? = null
+    val destinationAddress: String? = null,
+    val serviceType: String = "STANDARD"
 )

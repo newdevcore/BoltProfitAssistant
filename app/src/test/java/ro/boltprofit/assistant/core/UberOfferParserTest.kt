@@ -36,6 +36,7 @@ class UberOfferParserTest {
         assertEquals(4.1, offer.tripKm!!, 0.001)
         assertEquals(7, offer.durationMinutes)
         assertEquals("Strada Vintileanca 12, Ploiești", offer.destination)
+        assertEquals("Piața Victoriei 4, Ploiești", offer.pickupAddress)
     }
 
     @Test fun parsesRomanianStandardUberOffer() {

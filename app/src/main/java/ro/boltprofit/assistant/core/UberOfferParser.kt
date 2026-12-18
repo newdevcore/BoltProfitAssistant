@@ -24,8 +24,10 @@ object UberOfferParser {
         if (pickup < 0.0 || trip <= 0.0 || pickup > 100.0 || trip > 300.0) return null
 
         val destination = destinationPattern.find(card)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+        val pickupAddress = Regex("distan(?:ță|ta)[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
+            .find(card)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
         val exclusive = Regex("\\bexclusiv(?:ă|a)?\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized.take(fareMatch.range.first + 1))
-        return RideOffer(fare, pickup, trip, duration, destination, exclusive)
+        return RideOffer(fare, pickup, trip, duration, destination, exclusive, pickupAddress)
     }
 
     private fun parseNumber(raw: String): Double? = raw.replace(',', '.').toDoubleOrNull()

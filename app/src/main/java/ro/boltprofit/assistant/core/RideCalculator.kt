@@ -6,7 +6,8 @@ data class RideOffer(
     val tripKm: Double?,
     val durationMinutes: Int? = null,
     val destination: String? = null,
-    val isExclusive: Boolean = false
+    val isExclusive: Boolean = false,
+    val pickupAddress: String? = null
 )
 data class VehicleCosts(
     val consumptionLitersPer100Km: Double = 7.0,
@@ -15,7 +16,12 @@ data class VehicleCosts(
     val otherCostLeiPerKm: Double = 0.0,
     val minimumLeiPerKm: Double = 2.0,
     val excellentLeiPerKm: Double = 3.0,
-    val commissionConfigured: Boolean = true
+    val commissionConfigured: Boolean = true,
+    val fleetCommissionWeeklyLei: Double = 0.0,
+    val employmentContractWeeklyLei: Double = 0.0,
+    val carRentWeeklyLei: Double = 0.0,
+    val carRentMonthlyLei: Double = 0.0,
+    val expectedWeeklyKm: Double = 0.0
 )
 data class RideAnalysis(val totalKm: Double, val fuelCostLei: Double, val commissionLei: Double, val otherCostsLei: Double, val netLei: Double, val netLeiPerKm: Double, val verdict: Verdict)
 enum class Verdict { EXCELLENT, ACCEPTABLE, REJECT, INCOMPLETE }
@@ -29,7 +35,15 @@ object RideCalculator {
         }
         val fuel = total * costs.consumptionLitersPer100Km / 100.0 * costs.fuelPriceLeiPerLiter
         val commission = offer.fareLei * costs.platformCommissionPercent.coerceIn(0.0, 100.0) / 100.0
-        val other = total * costs.otherCostLeiPerKm.coerceAtLeast(0.0)
+        val variableOther = total * costs.otherCostLeiPerKm.coerceAtLeast(0.0)
+        val weeklyFixed = costs.fleetCommissionWeeklyLei.coerceAtLeast(0.0) +
+            costs.employmentContractWeeklyLei.coerceAtLeast(0.0) +
+            costs.carRentWeeklyLei.coerceAtLeast(0.0) +
+            costs.carRentMonthlyLei.coerceAtLeast(0.0) / 4.345
+        // Fixed weekly/monthly expenses are allocated over the driver's configured weekly distance.
+        val fixedPerKm = if (costs.expectedWeeklyKm > 0.0) weeklyFixed / costs.expectedWeeklyKm else 0.0
+        val fixedAllocated = total * fixedPerKm
+        val other = variableOther + fixedAllocated
         val net = offer.fareLei - fuel - commission - other
         val perKm = net / total
         val verdict = when {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -31,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import ro.boltprofit.assistant.data.AppDatabase
+import ro.boltprofit.assistant.core.RideInsights
+import ro.boltprofit.assistant.core.RecommendationSeverity
 import ro.boltprofit.assistant.data.RideRecord
 import ro.boltprofit.assistant.service.BoltAccessibilityService
 import java.text.SimpleDateFormat
@@ -52,7 +55,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppTab { HOME, HISTORY, SETTINGS }
+private enum class AppTab { HOME, INSIGHTS, HISTORY, SETTINGS }
 
 @Composable
 private fun BoltProfitApp() {
@@ -67,6 +70,7 @@ private fun BoltProfitApp() {
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF111412), contentColor = SoftWhite, tonalElevation = 0.dp) {
                     NavigationBarItem(selectedTab == AppTab.HOME, { selectedTab = AppTab.HOME }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Acasă") }, colors = navColors())
+                    NavigationBarItem(selectedTab == AppTab.INSIGHTS, { selectedTab = AppTab.INSIGHTS }, icon = { Icon(Icons.Filled.BarChart, null) }, label = { Text("Analiză") }, colors = navColors())
                     NavigationBarItem(selectedTab == AppTab.HISTORY, { selectedTab = AppTab.HISTORY }, icon = { Icon(Icons.Filled.History, null) }, label = { Text("Istoric") }, colors = navColors())
                     NavigationBarItem(selectedTab == AppTab.SETTINGS, { selectedTab = AppTab.SETTINGS }, icon = { Icon(Icons.Filled.Tune, null) }, label = { Text("Setări") }, colors = navColors())
                 }
@@ -74,6 +78,7 @@ private fun BoltProfitApp() {
         ) { padding ->
             when (selectedTab) {
                 AppTab.HOME -> HomeScreen(Modifier.padding(padding), rides, { selectedTab = AppTab.SETTINGS }, context)
+                AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), rides)
                 AppTab.HISTORY -> HistoryScreen(Modifier.padding(padding), rides)
                 AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), prefs, context)
             }
@@ -148,6 +153,54 @@ private fun Metric(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = Color(0xFFB8E8CE), fontSize = 11.sp)
         Text(value, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
+
+
+@Composable
+private fun InsightsScreen(modifier: Modifier, rides: List<RideRecord>) {
+    val recommendations = remember(rides) { RideInsights.recommendations(rides) }
+    val accepted = rides.count { it.decisionStatus == "ACCEPTATĂ" }
+    val recentCount = rides.count { it.createdAt >= System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Spacer(Modifier.height(18.dp))
+        Text("Analiză și recomandări", color = SoftWhite, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("Concluzii calculate din ofertele reale salvate pe acest telefon.", color = Muted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SummaryTile("Oferte în 30 zile", recentCount.toString(), Modifier.weight(1f))
+            SummaryTile("Acceptate", accepted.toString(), Modifier.weight(1f))
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF173B2A)), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("CUM SUNT CALCULATE", color = Color(0xFFB8E8CE), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Analiza folosește doar oferte detectate de aplicație și marcate ca acceptate. Randamentul este estimat din tariful și costurile configurate, nu reprezintă încasări confirmate de Bolt sau Uber.",
+                    color = SoftWhite, fontSize = 13.sp, lineHeight = 19.sp
+                )
+            }
+        }
+        recommendations.forEach { recommendation ->
+            val accent = when (recommendation.severity) {
+                RecommendationSeverity.POSITIVE -> BoltGreen
+                RecommendationSeverity.WARNING -> Color(0xFFFF7777)
+                RecommendationSeverity.INFO -> Color(0xFF9CC7FF)
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).background(accent, CircleShape))
+                        Text(recommendation.title, color = SoftWhite, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(recommendation.message, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(recommendation.evidence, color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }
 

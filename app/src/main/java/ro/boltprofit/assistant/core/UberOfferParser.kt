@@ -23,9 +23,16 @@ object UberOfferParser {
         val trip = parseNumber(tripMatch.groupValues[2]) ?: return null
         if (pickup < 0.0 || trip <= 0.0 || pickup > 100.0 || trip > 300.0) return null
 
-        val destination = destinationPattern.find(card)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
-        val pickupAddress = Regex("distan(?:ță|ta)[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
-            .find(card)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+        fun validAddress(value: String?): String? {
+            val candidate = value?.trim()?.takeIf { it.length >= 4 } ?: return null
+            val normalizedAddress = candidate.lowercase(java.util.Locale.ROOT)
+                .replace("ă", "a").replace("â", "a").replace("î", "i")
+                .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+            return candidate.takeUnless { normalizedAddress in setOf("destinatie", "preluare", "pickup", "dropoff", "adresa", "address") }
+        }
+        val destination = validAddress(destinationPattern.find(card)?.groupValues?.get(1))
+        val pickupAddress = validAddress(Regex("distan(?:ță|ta)[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
+            .find(card)?.groupValues?.get(1))
         val offerHeader = normalized.take(fareMatch.range.first + 1)
         // Uber Priority is a priority pickup/offer variant; keep it flagged like an exclusive offer.
         val exclusive = Regex("\\b(exclusiv(?:ă|a)?|priority)\\b", RegexOption.IGNORE_CASE).containsMatchIn(offerHeader)

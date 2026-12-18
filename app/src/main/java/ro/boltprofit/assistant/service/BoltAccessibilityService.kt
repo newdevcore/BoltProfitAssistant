@@ -52,19 +52,18 @@ class BoltAccessibilityService : AccessibilityService() {
         val eventPlatform = platformForPackage(eventPackage)
         if (eventPlatform == null) return
 
+        // Accessibility event text can still contain the offer even when Android
+        // temporarily returns a null root or a different active window (for example
+        // while a system overlay/window transition is in progress). Do not discard it.
         val activeRoot = rootInActiveWindow
         val activePackage = activeRoot?.packageName?.toString().orEmpty()
-        if (activePackage != eventPackage) {
-            activeRoot?.recycle()
-            return
-        }
-
+        val matchingDriverWindow = activePackage == eventPackage
         val eventText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
         }
         val windowText = StringBuilder()
-        collectText(activeRoot, windowText)
+        if (matchingDriverWindow) collectText(activeRoot, windowText)
         activeRoot?.recycle()
         val combinedText = "$eventText\n$windowText"
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
@@ -73,9 +72,9 @@ class BoltAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Screenshot OCR is only allowed while a Bolt/Uber Driver event is active
-        // and the active window still belongs to that exact driver package.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // OCR is permitted only when the foreground window is the same driver app.
+        // Event text parsing above remains available even when the root is unavailable.
+        if (matchingDriverWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastScreenshotAt >= SCREENSHOT_INTERVAL_MS) {
                 lastScreenshotAt = now
@@ -143,6 +142,8 @@ class BoltAccessibilityService : AccessibilityService() {
         val fingerprint = listOf(
             platform,
             String.format(Locale.US, "%.2f", offer.fareLei),
+            String.format(Locale.US, "%.1f", offer.pickupKm ?: -1.0),
+            String.format(Locale.US, "%.1f", offer.tripKm ?: -1.0),
             offer.serviceType,
             "exclusive=${offer.isExclusive}"
         ).joinToString("|")
@@ -304,8 +305,8 @@ class BoltAccessibilityService : AccessibilityService() {
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 700L
-        private const val DUPLICATE_WINDOW_MS = 120000L
-        private const val DUPLICATE_CACHE_TTL_MS = 120000L
+        private const val DUPLICATE_WINDOW_MS = 12000L
+        private const val DUPLICATE_CACHE_TTL_MS = 30000L
         private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }

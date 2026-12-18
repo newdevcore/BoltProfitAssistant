@@ -163,7 +163,10 @@ class BoltAccessibilityService : AccessibilityService() {
         val costs = VehicleCosts(
             consumptionLitersPer100Km = prefs.getString("consumption", "7.0")?.toDoubleOrNull() ?: 7.0,
             fuelPriceLeiPerLiter = prefs.getString("fuel", "7.50")?.toDoubleOrNull() ?: 7.5,
-            platformCommissionPercent = prefs.getString(commissionKey, legacyCommission.toString())?.toDoubleOrNull() ?: legacyCommission,
+            // Uber offer cards in this format show earnings excluding Uber commission;
+            // subtracting the configured commission again would understate net income.
+            platformCommissionPercent = if (platform == PLATFORM_UBER) 0.0
+                else prefs.getString(commissionKey, legacyCommission.toString())?.toDoubleOrNull() ?: legacyCommission,
             // Uber's displayed offer amount is already shown as earnings excluding Uber's
             // commission. Do not block or deduct a second Uber commission here.
             // Fixed weekly/monthly costs still require an expected weekly distance

@@ -15,6 +15,20 @@ class BoltOfferParserTest {
         assertEquals(18, offer.durationMinutes)
     }
 
+    @Test fun parsesPickupAndDestinationAddressesWhenPresent() {
+        val offer = BoltOfferParser.parse("""
+            12,50 lei
+            Preluare 1,2 km
+            Strada Republicii 10, Ploiești
+            Cursa 4,5 km
+            Bulevardul București 20, Ploiești
+            18 min
+        """.trimIndent())
+        assertNotNull(offer)
+        assertEquals("Strada Republicii 10, Ploiești", offer!!.pickupAddress)
+        assertEquals("Bulevardul București 20, Ploiești", offer.destination)
+    }
+
     @Test fun parsesDotDecimalAndTwoDistances() {
         val offer = BoltOfferParser.parse("10.50 RON 1.4 km 2.4 km")
         assertNotNull(offer)

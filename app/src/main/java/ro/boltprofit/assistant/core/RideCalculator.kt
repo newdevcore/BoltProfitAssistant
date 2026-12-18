@@ -7,7 +7,8 @@ data class RideOffer(
     val durationMinutes: Int? = null,
     val destination: String? = null,
     val isExclusive: Boolean = false,
-    val pickupAddress: String? = null
+    val pickupAddress: String? = null,
+    val serviceType: String = "STANDARD"
 )
 data class VehicleCosts(
     val consumptionLitersPer100Km: Double = 7.0,

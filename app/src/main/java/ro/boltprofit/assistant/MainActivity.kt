@@ -41,6 +41,34 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+
+/** Hides duplicate rows already stored by older builds while preserving the best copy. */
+private fun collapseNearDuplicateOffers(input: List<RideRecord>): List<RideRecord> {
+    val result = mutableListOf<RideRecord>()
+    fun addressQuality(value: String?): Int {
+        val text = value?.trim().orEmpty()
+        if (text.length < 5) return 0
+        val normalized = text.lowercase(Locale.ROOT)
+        if (normalized in setOf("destinatie", "destinație", "preluare", "pickup", "dropoff", "adresa", "address")) return 0
+        return 1
+    }
+    fun quality(ride: RideRecord): Int =
+        (if (ride.decisionStatus == "ACCEPTATĂ") 100 else if (ride.decisionStatus == "ÎN AȘTEPTARE") 20 else 0) +
+        20 * (addressQuality(ride.pickupAddress) + addressQuality(ride.destinationAddress)) +
+        (if (ride.pickupKm != null && ride.tripKm != null) 10 else 0)
+    for (ride in input.sortedByDescending { it.createdAt }) {
+        val duplicateIndex = result.indexOfFirst { existing ->
+            existing.platform == ride.platform &&
+                existing.isExclusive == ride.isExclusive &&
+                existing.serviceType == ride.serviceType &&
+                kotlin.math.abs(existing.fareLei - ride.fareLei) < 0.01 &&
+                kotlin.math.abs(existing.createdAt - ride.createdAt) <= 30000L
+        }
+        if (duplicateIndex < 0) result.add(ride)
+        else if (quality(ride) > quality(result[duplicateIndex])) result[duplicateIndex] = ride
+    }
+    return result.sortedByDescending { it.createdAt }
+}
 private val AppBackground = Color(0xFF080A09)
 private val Panel = Color(0xFF171A18)
 private val PanelRaised = Color(0xFF202421)
@@ -62,6 +90,7 @@ private fun BoltProfitApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(BoltAccessibilityService.PREFS, Context.MODE_PRIVATE) }
     val rides by AppDatabase.get(context).rideDao().observeAll().collectAsState(initial = emptyList())
+    val displayRides = remember(rides) { collapseNearDuplicateOffers(rides) }
     var selectedTab by remember { mutableStateOf(AppTab.HOME) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = BoltGreen, onPrimary = Color.Black, background = AppBackground, surface = Panel, onSurface = SoftWhite, secondary = BoltGreen)) {
@@ -77,9 +106,9 @@ private fun BoltProfitApp() {
             }
         ) { padding ->
             when (selectedTab) {
-                AppTab.HOME -> HomeScreen(Modifier.padding(padding), rides, { selectedTab = AppTab.SETTINGS }, context)
-                AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), rides)
-                AppTab.HISTORY -> HistoryScreen(Modifier.padding(padding), rides)
+                AppTab.HOME -> HomeScreen(Modifier.padding(padding), displayRides, { selectedTab = AppTab.SETTINGS }, context)
+                AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), displayRides)
+                AppTab.HISTORY -> HistoryScreen(Modifier.padding(padding), displayRides)
                 AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), prefs, context)
             }
         }

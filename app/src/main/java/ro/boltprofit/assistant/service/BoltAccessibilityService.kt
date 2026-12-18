@@ -66,12 +66,22 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         if (windowsText.isEmpty()) collectText(rootInActiveWindow, windowsText)
         val combinedText = "$eventText\n$windowsText"
-        val platform = detectedPlatform ?: platformForOfferText(combinedText) ?: return
-
-        resolveOfferDecision(platform, eventText, combinedText, event?.eventType ?: -1)
-        parseOffer(platform, combinedText)?.let {
-            handleOffer(platform, it, combinedText)
-            return
+        // Do not require the Uber/Bolt package to be the foreground app. Some
+        // offer cards are rendered in system/overlay windows, and package attribution
+        // can be missing. First try accessible text, then OCR the display and infer
+        // the platform from the offer itself.
+        val platform = detectedPlatform ?: platformForOfferText(combinedText)
+        if (platform != null) {
+            resolveOfferDecision(platform, eventText, combinedText, event?.eventType ?: -1)
+            parseOffer(platform, combinedText)?.let {
+                handleOffer(platform, it, combinedText)
+                return
+            }
+        } else {
+            parseOfferWithDetection(combinedText)?.let { (inferredPlatform, offer) ->
+                handleOffer(inferredPlatform, offer, combinedText)
+                return
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -88,16 +98,19 @@ class BoltAccessibilityService : AccessibilityService() {
                         if (bitmap == null) return
                         ocr.read(bitmap, { recognized ->
                             bitmap.recycle()
-                            val parsed = parseOffer(platform, recognized)
-                            if (parsed != null) handleOffer(platform, parsed, recognized)
-                            else Log.d(TAG, "$platform OCR found no complete offer: ${recognized.take(160)}")
+                            val parsed = parseOfferWithDetection(recognized, platform)
+                            if (parsed != null) {
+                                handleOffer(parsed.first, parsed.second, recognized)
+                            } else {
+                                Log.d(TAG, "${platform ?: "UNKNOWN"} OCR found no complete offer: ${recognized.take(240)}")
+                            }
                         }, {
                             bitmap.recycle()
-                            Log.e(TAG, "$platform screenshot OCR failed", it)
+                            Log.e(TAG, "${platform ?: "UNKNOWN"} screenshot OCR failed", it)
                         })
                     }
                     override fun onFailure(errorCode: Int) {
-                        Log.w(TAG, "$platform screenshot failed: $errorCode")
+                        Log.w(TAG, "${platform ?: "UNKNOWN"} screenshot failed: $errorCode")
                     }
                 })
             }
@@ -121,6 +134,20 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun parseOffer(platform: String, text: String): RideOffer? =
         if (platform == PLATFORM_UBER) UberOfferParser.parse(text) else BoltOfferParser.parse(text)
+
+    private fun parseOfferWithDetection(text: String, preferredPlatform: String? = null): Pair<String, RideOffer>? {
+        if (preferredPlatform == PLATFORM_UBER) {
+            UberOfferParser.parse(text)?.let { return PLATFORM_UBER to it }
+            return null
+        }
+        if (preferredPlatform == PLATFORM_BOLT) {
+            BoltOfferParser.parse(text)?.let { return PLATFORM_BOLT to it }
+            return null
+        }
+        UberOfferParser.parse(text)?.let { return PLATFORM_UBER to it }
+        BoltOfferParser.parse(text)?.let { return PLATFORM_BOLT to it }
+        return null
+    }
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val fingerprint = "$platform|${offer.fareLei}|${offer.pickupKm}|${offer.tripKm}|${offer.durationMinutes}|exclusive=${offer.isExclusive}"

@@ -37,7 +37,19 @@ class UberOfferParserTest {
         assertEquals(7, offer.durationMinutes)
         assertEquals("Strada Vintileanca 12, Ploiești", offer.destination)
         assertEquals("Piața Victoriei 4, Ploiești", offer.pickupAddress)
-        @Test fun recognizesUberPetConnectAndPriorityCategories() {
+    }
+
+    @Test fun parsesRomanianStandardUberOffer() {
+        val offer = UberOfferParser.parse(standardOffer)
+        assertNotNull(offer)
+        assertEquals(37.61, offer!!.fareLei, 0.001)
+        assertEquals(0.7, offer.pickupKm!!, 0.001)
+        assertEquals(22.6, offer.tripKm!!, 0.001)
+        assertEquals(31, offer.durationMinutes)
+        assertEquals("Otopeni", offer.destination)
+    }
+
+    @Test fun recognizesUberPetAndConnectCategories() {
         val pet = UberOfferParser.parse("""
             Uber Pet
             20,00 RON
@@ -59,18 +71,6 @@ class UberOfferParserTest {
         """.trimIndent())
         assertNotNull(connect)
         assertEquals("COLET", connect!!.serviceType)
-    }
-
-}
-
-    @Test fun parsesRomanianStandardUberOffer() {
-        val offer = UberOfferParser.parse(standardOffer)
-        assertNotNull(offer)
-        assertEquals(37.61, offer!!.fareLei, 0.001)
-        assertEquals(0.7, offer.pickupKm!!, 0.001)
-        assertEquals(22.6, offer.tripKm!!, 0.001)
-        assertEquals(31, offer.durationMinutes)
-        assertEquals("Otopeni", offer.destination)
     }
 
     @Test fun ignoresMapDistancesBeforeTheFare() {

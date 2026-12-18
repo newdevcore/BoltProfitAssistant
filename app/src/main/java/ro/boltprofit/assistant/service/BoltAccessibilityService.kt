@@ -137,7 +137,16 @@ class BoltAccessibilityService : AccessibilityService() {
             consumptionLitersPer100Km = prefs.getString("consumption", "7.0")?.toDoubleOrNull() ?: 7.0,
             fuelPriceLeiPerLiter = prefs.getString("fuel", "7.50")?.toDoubleOrNull() ?: 7.5,
             platformCommissionPercent = prefs.getString(commissionKey, legacyCommission.toString())?.toDoubleOrNull() ?: legacyCommission,
-            commissionConfigured = platform != PLATFORM_UBER || prefs.getBoolean("commission_uber_configured", false),
+            commissionConfigured = (platform != PLATFORM_UBER || prefs.getBoolean("commission_uber_configured", false)) &&
+                (prefs.getString("expected_weekly_km", "")?.toDoubleOrNull()?.let { it > 0.0 } == true ||
+                    listOf("fleet_commission_weekly", "employment_weekly", "rent_weekly", "rent_monthly").all {
+                        (prefs.getString(it, "0")?.toDoubleOrNull() ?: 0.0) == 0.0
+                    }),
+            fleetCommissionWeeklyLei = prefs.getString("fleet_commission_weekly", "0")?.toDoubleOrNull() ?: 0.0,
+            employmentContractWeeklyLei = prefs.getString("employment_weekly", "0")?.toDoubleOrNull() ?: 0.0,
+            carRentWeeklyLei = prefs.getString("rent_weekly", "0")?.toDoubleOrNull() ?: 0.0,
+            carRentMonthlyLei = prefs.getString("rent_monthly", "0")?.toDoubleOrNull() ?: 0.0,
+            expectedWeeklyKm = prefs.getString("expected_weekly_km", "0")?.toDoubleOrNull() ?: 0.0
             otherCostLeiPerKm = prefs.getString("other_cost", "0")?.toDoubleOrNull() ?: 0.0,
             minimumLeiPerKm = prefs.getString("minimum", "2.0")?.toDoubleOrNull() ?: 2.0,
             excellentLeiPerKm = prefs.getString("excellent", "3.0")?.toDoubleOrNull() ?: 3.0
@@ -161,7 +170,9 @@ class BoltAccessibilityService : AccessibilityService() {
                         rawOcrText = rawText.take(4000),
                         platform = platform,
                         decisionStatus = "ÎN AȘTEPTARE",
-                        isExclusive = offer.isExclusive
+                        isExclusive = offer.isExclusive,
+                        pickupAddress = offer.pickupAddress,
+                        destinationAddress = offer.destination
                     )
                 )
                 mainHandler.post {

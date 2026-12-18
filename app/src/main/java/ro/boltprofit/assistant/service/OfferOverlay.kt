@@ -72,7 +72,7 @@ object OfferOverlay {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val heading = TextView(appContext).apply {
-                text = if (platform == "UBER") (if (offer.isExclusive) "UBER • OFERTĂ EXCLUSIVĂ" else "UBER • ANALIZĂ OFERTĂ") else "BOLT • ANALIZĂ OFERTĂ"
+                text = "${platform} • ${serviceTypeLabel(offer.serviceType)}${if (offer.isExclusive) " • EXCLUSIVĂ" else ""}"
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
@@ -176,6 +176,20 @@ object OfferOverlay {
         try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
         overlayView = null
         windowManager = null
+    }
+
+    private fun serviceTypeLabel(type: String): String = when (type) {
+        "PET" -> "PET"
+        "COLET" -> "COLET / LIVRARE"
+        "COMFORT" -> "COMFORT"
+        "XL" -> "XL"
+        "GREEN" -> "GREEN / ELECTRIC"
+        "PRIORITY" -> "PRIORITY"
+        "PREMIUM" -> "PREMIUM"
+        "SHARED" -> "SHARED"
+        "ASSIST" -> "ASSIST"
+        "WOMEN" -> "WOMEN"
+        else -> "CURSĂ STANDARD"
     }
 
     private fun dp(context: Context, value: Int): Int =

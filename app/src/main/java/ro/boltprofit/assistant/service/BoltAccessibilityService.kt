@@ -146,7 +146,7 @@ class BoltAccessibilityService : AccessibilityService() {
             employmentContractWeeklyLei = prefs.getString("employment_weekly", "0")?.toDoubleOrNull() ?: 0.0,
             carRentWeeklyLei = prefs.getString("rent_weekly", "0")?.toDoubleOrNull() ?: 0.0,
             carRentMonthlyLei = prefs.getString("rent_monthly", "0")?.toDoubleOrNull() ?: 0.0,
-            expectedWeeklyKm = prefs.getString("expected_weekly_km", "0")?.toDoubleOrNull() ?: 0.0
+            expectedWeeklyKm = prefs.getString("expected_weekly_km", "0")?.toDoubleOrNull() ?: 0.0,
             otherCostLeiPerKm = prefs.getString("other_cost", "0")?.toDoubleOrNull() ?: 0.0,
             minimumLeiPerKm = prefs.getString("minimum", "2.0")?.toDoubleOrNull() ?: 2.0,
             excellentLeiPerKm = prefs.getString("excellent", "3.0")?.toDoubleOrNull() ?: 3.0

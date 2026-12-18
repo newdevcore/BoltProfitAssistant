@@ -8,9 +8,11 @@ object BoltOfferParser {
 
     fun parse(text: String): RideOffer? {
         val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ')
-        val fare = money.findAll(normalized).mapNotNull { parseNumber(it.groupValues[1]) }.firstOrNull()
-            ?: return null
-        val distances = km.findAll(normalized).mapNotNull { parseNumber(it.groupValues[1]) }.toList()
+        val fareMatch = money.find(normalized) ?: return null
+        val fare = parseNumber(fareMatch.groupValues[1]) ?: return null
+        // Ignore map/route distances that appear before the actual offer fare.
+        val card = normalized.substring(fareMatch.range.last + 1).take(1000)
+        val distances = km.findAll(card).mapNotNull { parseNumber(it.groupValues[1]) }.toList()
 
         // Require both pickup and trip distances. A single distance is ambiguous,
         // so do not generate a profitability verdict from incomplete offer data.
@@ -18,10 +20,10 @@ object BoltOfferParser {
 
         val pickup = distances[0]
         val trip = distances[1]
-        val duration = minutes.find(normalized)?.groupValues?.get(1)?.toIntOrNull()
+        val duration = minutes.find(card)?.groupValues?.get(1)?.toIntOrNull()
         if (pickup < 0.0 || trip <= 0.0 || fare <= 0.0) return null
 
-        val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val lines = card.lines().map { it.trim() }.filter { it.isNotBlank() }
         val pickupIndex = lines.indexOfFirst { it.contains("preluare", true) || it.contains("pickup", true) }
         val tripIndex = lines.indexOfFirst { it.contains("curs", true) || it.contains("destina", true) || it.contains("dropoff", true) }
         val pickupAddress = if (pickupIndex >= 0) lines.getOrNull(pickupIndex + 1)?.takeIf(::looksLikeAddress) else null

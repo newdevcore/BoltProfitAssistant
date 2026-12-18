@@ -13,7 +13,16 @@ class BoltOfferParserTest {
         assertEquals(1.2, offer.pickupKm!!, 0.001)
         assertEquals(4.5, offer.tripKm!!, 0.001)
         assertEquals(18, offer.durationMinutes)
+        @Test fun recognizesBoltPetAndParcelCategories() {
+        val pet = BoltOfferParser.parse("Bolt Pet\\n18,50 lei\\nPreluare 1,2 km\\nCursa 4,5 km\\n18 min")
+        assertNotNull(pet)
+        assertEquals("PET", pet!!.serviceType)
+        val parcel = BoltOfferParser.parse("Bolt Send - Colet\\n12,00 lei\\nPreluare 0,8 km\\nCursa 3,2 km")
+        assertNotNull(parcel)
+        assertEquals("COLET", parcel!!.serviceType)
     }
+
+}
 
     @Test fun parsesPickupAndDestinationAddressesWhenPresent() {
         val offer = BoltOfferParser.parse("""

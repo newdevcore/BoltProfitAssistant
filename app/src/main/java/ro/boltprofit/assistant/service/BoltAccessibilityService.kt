@@ -151,15 +151,11 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
-        fun normalizedAddress(value: String?): String =
-            value.orEmpty().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+        // Fare + platform + service + exclusivity are stable across accessibility/OCR snapshots.
+        // Distances and addresses are deliberately excluded because OCR may read map labels.
         val fingerprint = listOf(
             platform,
             String.format(Locale.US, "%.2f", offer.fareLei),
-            offer.pickupKm?.let { String.format(Locale.US, "%.1f", it) } ?: "?",
-            offer.tripKm?.let { String.format(Locale.US, "%.1f", it) } ?: "?",
-            normalizedAddress(offer.pickupAddress),
-            normalizedAddress(offer.destination),
             offer.serviceType,
             "exclusive=${offer.isExclusive}"
         ).joinToString("|")
@@ -320,8 +316,8 @@ class BoltAccessibilityService : AccessibilityService() {
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 1200L
-        private const val DUPLICATE_WINDOW_MS = 20000L
+        private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val DUPLICATE_WINDOW_MS = 25000L
         private const val DUPLICATE_CACHE_TTL_MS = 120000L
         private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L

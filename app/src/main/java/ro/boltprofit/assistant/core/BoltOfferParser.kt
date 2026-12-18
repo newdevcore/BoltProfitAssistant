@@ -21,8 +21,17 @@ object BoltOfferParser {
         val duration = minutes.find(normalized)?.groupValues?.get(1)?.toIntOrNull()
         if (pickup < 0.0 || trip <= 0.0 || fare <= 0.0) return null
 
-        return RideOffer(fare, pickup, trip, duration)
+        val lines = normalized.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val pickupIndex = lines.indexOfFirst { it.contains("preluare", true) || it.contains("pickup", true) }
+        val tripIndex = lines.indexOfFirst { it.contains("curs", true) || it.contains("destina", true) || it.contains("dropoff", true) }
+        val pickupAddress = if (pickupIndex >= 0) lines.getOrNull(pickupIndex + 1)?.takeIf(::looksLikeAddress) else null
+        val destination = if (tripIndex >= 0) lines.getOrNull(tripIndex + 1)?.takeIf(::looksLikeAddress) else null
+        return RideOffer(fare, pickup, trip, duration, destination, false, pickupAddress)
     }
+
+    private fun looksLikeAddress(value: String): Boolean =
+        value.length >= 4 && !Regex("\\d+(?:[,.]\\d+)?\\s*km", RegexOption.IGNORE_CASE).containsMatchIn(value) &&
+            !Regex("\\d+\\s*(?:min|minut)", RegexOption.IGNORE_CASE).containsMatchIn(value)
 
     fun parseNumber(raw: String): Double? {
         val value = raw.replace(" ", "")

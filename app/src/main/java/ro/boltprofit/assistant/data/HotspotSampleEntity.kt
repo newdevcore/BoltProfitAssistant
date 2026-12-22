@@ -2,8 +2,9 @@ package ro.boltprofit.assistant.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.Index
 
-@Entity(tableName = "hotspot_samples")
+@Entity(tableName = "hotspot_samples", indices = [Index(value = ["timestamp"])])
 data class HotspotSampleEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val latitude: Double,

@@ -46,7 +46,7 @@ class BoltAccessibilityService : AccessibilityService() {
             val secondaryPackage = intent?.getStringExtra(EXTRA_SECONDARY_PACKAGE) ?: return
             mainHandler.postDelayed({
                 val splitActionAvailable = getSystemActions().any {
-                    it.id == GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+                    it.id == AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
                 }
                 if (!splitActionAvailable) {
                     Toast.makeText(this@BoltAccessibilityService,
@@ -54,7 +54,7 @@ class BoltAccessibilityService : AccessibilityService() {
                         Toast.LENGTH_LONG).show()
                     return@postDelayed
                 }
-                if (!performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+                if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
                     Toast.makeText(this@BoltAccessibilityService,
                         "Android a refuzat activarea split-screen.",
                         Toast.LENGTH_LONG).show()
@@ -63,7 +63,7 @@ class BoltAccessibilityService : AccessibilityService() {
                 mainHandler.postDelayed({
                     if (!selectTaskInRecents(secondaryPackage)) {
                         // On some Android builds docking only opens Recents after a second action.
-                        performGlobalAction(GLOBAL_ACTION_RECENTS)
+                        performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
                         mainHandler.postDelayed({
                             if (!selectTaskInRecents(secondaryPackage)) {
                                 Toast.makeText(this@BoltAccessibilityService,

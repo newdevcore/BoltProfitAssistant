@@ -79,6 +79,7 @@ private const val KEY_PAGES = "home_pages"
 private const val KEY_DOCK = "dock_packages"
 private const val KEY_COLUMNS = "grid_columns"
 private const val KEY_WIDGETS = "widget_ids"
+private const val KEY_WIDGET_HEIGHTS = "widget_heights"
 private val PixelText = Color(0xFFF4F1F8)
 private val PixelMuted = Color(0xFFD0CAD8)
 private val PixelAccent = Color(0xFFD0BCFF)
@@ -180,6 +181,12 @@ private fun PixelLauncher(
     var search by remember { mutableStateOf("") }
     var clock by remember { mutableStateOf(Date()) }
     var selected by remember { mutableStateOf<LauncherApp?>(null) }
+    var widgetHeights by remember {
+        mutableStateOf(prefs.getString(KEY_WIDGET_HEIGHTS, "").orEmpty().split(",").mapNotNull { item ->
+            val parts = item.split(":")
+            if (parts.size == 2) parts[0].toIntOrNull()?.let { id -> parts[1].toIntOrNull()?.let { height -> id to height } } else null
+        }.toMap())
+    }
     var wallpaperDialog by remember { mutableStateOf(false) }
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val pager = rememberPagerState(pageCount = { pages.size })
@@ -250,10 +257,33 @@ private fun PixelLauncher(
                             val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(id)
                             if (info != null) {
                                 Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    val widgetHeight = (widgetHeights[id] ?: 180).coerceIn(100, 520)
                                     AndroidView(factory = { ctx -> widgetHost.createView(ctx, id, info).apply { setAppWidget(id, info) } },
-                                        modifier = Modifier.fillMaxWidth().wrapContentHeight())
-                                    if (editMode) IconButton(onClick = { onRemoveWidget(id) }, modifier = Modifier.align(Alignment.TopEnd)) {
-                                        Icon(Icons.Default.Close, "Elimină widget", tint = PixelText)
+                                        modifier = Modifier.fillMaxWidth().height(widgetHeight.dp))
+                                    if (editMode) {
+                                        Row(Modifier.align(Alignment.TopEnd).background(Color(0xAA292631), RoundedCornerShape(20.dp))) {
+                                            IconButton(onClick = {
+                                                val next = (widgetHeight - 40).coerceAtLeast(100)
+                                                widgetHeights = widgetHeights + (id to next)
+                                                prefs.edit().putString(KEY_WIDGET_HEIGHTS, widgetHeights.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+                                                val options = android.os.Bundle().apply {
+                                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, next)
+                                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, next)
+                                                }
+                                                AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, options)
+                                            }) { Icon(Icons.Default.Remove, "Micșorează widget", tint = PixelText) }
+                                            IconButton(onClick = {
+                                                val next = (widgetHeight + 40).coerceAtMost(520)
+                                                widgetHeights = widgetHeights + (id to next)
+                                                prefs.edit().putString(KEY_WIDGET_HEIGHTS, widgetHeights.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
+                                                val options = android.os.Bundle().apply {
+                                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, next)
+                                                    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, next)
+                                                }
+                                                AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, options)
+                                            }) { Icon(Icons.Default.Add, "Mărește widget", tint = PixelText) }
+                                            IconButton(onClick = { onRemoveWidget(id) }) { Icon(Icons.Default.Close, "Elimină widget", tint = PixelText) }
+                                        }
                                     }
                                 }
                             }

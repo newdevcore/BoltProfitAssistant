@@ -50,32 +50,42 @@ class BoltAccessibilityService : AccessibilityService() {
                 }
                 if (!splitActionAvailable) {
                     Toast.makeText(this@BoltAccessibilityService,
-                        "Android nu expune acțiunea de split-screen pe acest ecran. Deschide aplicațiile manual din Recents.",
+                        "Pixel nu a expus comanda automată de split-screen. Deschide Recents, ține apăsată aplicația secundară și selectează Split screen.",
                         Toast.LENGTH_LONG).show()
                     return@postDelayed
                 }
                 if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
                     Toast.makeText(this@BoltAccessibilityService,
-                        "Android a refuzat activarea split-screen.",
+                        "Android a refuzat split-screen. Selectează manual a doua aplicație din Recents.",
                         Toast.LENGTH_LONG).show()
                     return@postDelayed
                 }
-                mainHandler.postDelayed({
-                    if (!selectTaskInRecents(secondaryPackage)) {
-                        // On some Android builds docking only opens Recents after a second action.
-                        performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
-                        mainHandler.postDelayed({
-                            if (!selectTaskInRecents(secondaryPackage)) {
-                                Toast.makeText(this@BoltAccessibilityService,
-                                    "Aplicația secundară nu a putut fi selectată automat din Recents. Alege-o manual.",
-                                    Toast.LENGTH_LONG).show()
-                            }
-                        }, 900L)
-                    }
-                }, 1100L)
-            }, 250L)
+                // Recents is rendered asynchronously. Retry several times because Pixel
+                // Quickstep may expose the task cards only after the split dock animation.
+                attemptSelectSecondaryTask(secondaryPackage, 0)
+            }, 350L)
         }
     }
+
+    private fun attemptSelectSecondaryTask(packageName: String, attempt: Int) {
+        mainHandler.postDelayed({
+            if (selectTaskInRecents(packageName)) return@postDelayed
+            if (attempt == 0 || attempt == 2) {
+                performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+            }
+            if (attempt < 4) {
+                attemptSelectSecondaryTask(packageName, attempt + 1)
+            } else {
+                Toast.makeText(this,
+                    "Nu am putut selecta automat a doua aplicație. În ecranul Recents, atinge ${appLabel(packageName)} pentru a completa split-screen.",
+                    Toast.LENGTH_LONG).show()
+            }
+        }, if (attempt == 0) 850L else 650L)
+    }
+
+    private fun appLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (_: Exception) { packageName }
 
     private val incidentScreenshotReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { captureIncidentScreenshot() }
@@ -225,8 +235,8 @@ class BoltAccessibilityService : AccessibilityService() {
             val rootPackage = root.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
             // Avoid matching the primary app's own screen. Recents is rendered by the
             // launcher/Quickstep or System UI window on Pixel devices.
-            val isTaskSwitcher = rootPackage == packageName.lowercase(Locale.ROOT) ||
-                rootPackage.contains("launcher") || rootPackage.contains("systemui")
+            val isTaskSwitcher = rootPackage.contains("launcher") ||
+                rootPackage.contains("quickstep") || rootPackage.contains("systemui")
             val clicked = if (isTaskSwitcher) {
                 try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
             } else false

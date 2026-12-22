@@ -182,6 +182,8 @@ private fun PixelLauncher(
     var search by remember { mutableStateOf("") }
     var clock by remember { mutableStateOf(Date()) }
     var selected by remember { mutableStateOf<LauncherApp?>(null) }
+    var folderSource by remember { mutableStateOf<String?>(null) }
+    var openedFolder by remember { mutableStateOf<String?>(null) }
     var selectedDockPackage by remember { mutableStateOf<String?>(null) }
     var widgetHeights by remember {
         mutableStateOf(prefs.getString(KEY_WIDGET_HEIGHTS, "").orEmpty().split(",").mapNotNull { item ->
@@ -293,7 +295,7 @@ private fun PixelLauncher(
                     }
                     Spacer(Modifier.height(12.dp))
                     HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { it }) { page ->
-                        val pageApps = pages.getOrElse(page) { emptyList() }.mapNotNull(appByPackage::get)
+                        val pageEntries = pages.getOrElse(page) { emptyList() }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(columns),
                             modifier = Modifier.fillMaxSize(),
@@ -301,7 +303,20 @@ private fun PixelLauncher(
                             verticalArrangement = Arrangement.spacedBy(24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(pageApps, key = { it.packageName }) { app ->
+                            items(pageEntries, key = { it }) { entry ->
+                                if (entry.startsWith("@folder:")) {
+                                    val folderParts = entry.removePrefix("@folder:").split(":", limit = 2)
+                                    val folderName = folderParts.firstOrNull().orEmpty().ifBlank { "Folder" }
+                                    val folderApps = folderParts.getOrNull(1).orEmpty().split(",").mapNotNull(appByPackage::get)
+                                    Column(Modifier.fillMaxWidth().clickable { openedFolder = entry }.padding(vertical = 3.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xAAE7DFF5)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Apps, null, tint = Color(0xFF51456A), modifier = Modifier.size(30.dp))
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(folderName, color = PixelText, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                } else appByPackage[entry]?.let { app ->
                                 var dragOffset by remember(app.packageName) { mutableStateOf(Offset.Zero) }
                                 Column(
                                     Modifier.fillMaxWidth()
@@ -338,6 +353,7 @@ private fun PixelLauncher(
                                             Icon(Icons.Default.MoreVert, "Opțiuni", tint = PixelText, modifier = Modifier.size(16.dp))
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -425,8 +441,24 @@ private fun PixelLauncher(
                         items(drawerApps, key = { it.packageName }) { app ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box {
-                                    Column(Modifier.clickable { if (editMode) addToHome(app.packageName) else launchApp(context, app.packageName) },
-                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Column(Modifier.clickable {
+                                        when {
+                                            folderSource != null && folderSource != app.packageName -> {
+                                                val source = folderSource!!
+                                                val pageIndex = pager.currentPage.coerceIn(pages.indices)
+                                                val updated = pages.map { it.toMutableList() }.toMutableList()
+                                                val list = updated[pageIndex]
+                                                val insertAt = minOf(list.indexOf(source).takeIf { it >= 0 } ?: list.size, list.indexOf(app.packageName).takeIf { it >= 0 } ?: list.size)
+                                                list.removeAll { it == source || it == app.packageName }
+                                                list.add(insertAt.coerceAtMost(list.size), "@folder:Folder:$source,${app.packageName}")
+                                                savePages(updated)
+                                                folderSource = null
+                                                drawer = false
+                                            }
+                                            editMode -> addToHome(app.packageName)
+                                            else -> launchApp(context, app.packageName)
+                                        }
+                                    }, horizontalAlignment = Alignment.CenterHorizontally) {
                                         Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(48.dp))
                                         Spacer(Modifier.height(5.dp))
                                         Text(app.label, color = PixelText, fontSize = 10.sp, maxLines = 2, textAlign = TextAlign.Center)
@@ -446,6 +478,26 @@ private fun PixelLauncher(
             }
         }
 
+        openedFolder?.let { folder ->
+            val parts = folder.removePrefix("@folder:").split(":", limit = 2)
+            val folderApps = parts.getOrNull(1).orEmpty().split(",").mapNotNull(appByPackage::get)
+            AlertDialog(
+                onDismissRequest = { openedFolder = null },
+                title = { Text(parts.firstOrNull().orEmpty().ifBlank { "Folder" }) },
+                text = {
+                    Column {
+                        folderApps.forEach { item ->
+                            TextButton(onClick = { launchApp(context, item.packageName); openedFolder = null }) {
+                                Image(bitmap = iconBitmap(item.icon), contentDescription = null, modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(item.label)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { openedFolder = null }) { Text("Închide") } }
+            )
+        }
         selected?.let { app ->
             AlertDialog(
                 onDismissRequest = { selected = null },
@@ -459,10 +511,18 @@ private fun PixelLauncher(
                     }) { Icon(Icons.Default.Remove, null); Text("Elimină") }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
-                        selected = null
-                    }) { Icon(Icons.Default.Info, null); Text("Detalii aplicație") }
+                    Row {
+                        TextButton(onClick = {
+                            folderSource = app.packageName
+                            selected = null
+                            drawer = true
+                            search = ""
+                        }) { Icon(Icons.Default.Add, null); Text("Creează folder") }
+                        TextButton(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
+                            selected = null
+                        }) { Icon(Icons.Default.Info, null); Text("Detalii") }
+                    }
                 }
             )
         }

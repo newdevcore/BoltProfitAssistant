@@ -78,9 +78,10 @@ class LocationTelemetryService : Service() {
         val prefs = getSharedPreferences(BoltAccessibilityService.PREFS, MODE_PRIVATE)
         val consumption = prefs.getString("consumption", "7.0")?.toDoubleOrNull() ?: 7.0
         val fuelPrice = prefs.getString("fuel", "7.50")?.toDoubleOrNull() ?: 7.5
-        RidePulseState.addFuelCost(distanceKm * consumption.coerceAtLeast(0.0) / 100.0 * fuelPrice.coerceAtLeast(0.0))
+        val fuelCost = distanceKm * consumption.coerceAtLeast(0.0) / 100.0 * fuelPrice.coerceAtLeast(0.0)
         when (phase) {
             RidePulsePhase.ON_TRIP_PAID -> {
+                RidePulseState.addFuelCost(fuelCost)
                 RidePulseState.addDistance(distanceKm, 0.0)
                 val now = location.time
                 val estimatedNetPerKm = RidePulseState.snapshot.value.activeNetLeiPerKm
@@ -102,8 +103,10 @@ class LocationTelemetryService : Service() {
                     }
                 }
             }
-            RidePulsePhase.IDLE_MULTI_APP, RidePulsePhase.PICKUP_EN_ROUTE, RidePulsePhase.DEADHEAD_RETURN ->
+            RidePulsePhase.IDLE_MULTI_APP, RidePulsePhase.PICKUP_EN_ROUTE, RidePulsePhase.DEADHEAD_RETURN -> {
+                RidePulseState.addFuelCost(fuelCost)
                 RidePulseState.addDistance(0.0, distanceKm)
+            }
             else -> Unit
         }
     }

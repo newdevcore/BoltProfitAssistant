@@ -146,6 +146,25 @@ class RidePulseDashboardActivity : ComponentActivity() {
         screenCapture.launch(manager.createScreenCaptureIntent())
     }
 
+    private fun shareLatestIncident() {
+        val directory = IncidentVaultManager.latestIncidentDirectory(this)
+        if (directory == null) {
+            toast("Nu există încă dovezi salvate.")
+            return
+        }
+        val uri = IncidentVaultManager.shareBundle(this, directory)
+        if (uri == null) {
+            toast("Dosarul incidentului nu a putut fi arhivat.")
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Partajează dovezile RidePulse"))
+    }
+
     private fun captureIncidentMetadata() {
         if (!hasLocationPermission()) {
             requestLocation()
@@ -213,8 +232,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         Text(phaseLabel(snapshot.phase), style = MaterialTheme.typography.headlineSmall)
                         Text("Platformă activă: ${snapshot.activeProvider ?: "—"}")
                         Text(String.format(Locale("ro", "RO"), "%.1f km plătiți  •  %.1f km în gol", snapshot.paidKmToday, snapshot.deadheadKmToday))
-                        Text(String.format(Locale("ro", "RO"), "%.2f lei brut  •  %.2f lei combustibil", snapshot.grossEarningsLei, snapshot.fuelCostLei))
-                        Text(String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", snapshot.netBeforeTaxLei))
+                        Text(String.format(Locale("ro", "RO"), "%.2f lei valoare oferte acceptate  •  %.2f lei combustibil estimat", snapshot.grossEarningsLei, snapshot.fuelCostLei))
+                        Text(String.format(Locale("ro", "RO"), "Oferte acceptate minus combustibil: %.2f lei (estimativ)", snapshot.netBeforeTaxLei))
                         if (snapshot.needsOfflineProvider != null) {
                             Text("Comutare asistată: deschide ${snapshot.needsOfflineProvider} și setează manual statusul Offline.")
                             Button(onClick = {
@@ -306,6 +325,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             activity.sendBroadcast(Intent(BoltAccessibilityService.ACTION_CAPTURE_INCIDENT_SCREENSHOT).setPackage(activity.packageName))
                             activity.toast("Cerere de captură trimisă serviciului Accessibility. Verifică dacă permisiunea este activă.")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Salvează screenshot incident") }
+                        OutlinedButton(onClick = { activity.shareLatestIncident() }, modifier = Modifier.fillMaxWidth()) { Text("Partajează dovezile salvate") }
                     }
                 }
 

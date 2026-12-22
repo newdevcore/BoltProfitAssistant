@@ -26,13 +26,8 @@ jobs:
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           "$SDKMANAGER" --list_installed | grep -E 'platforms;android-37|build-tools;37' || true
-      - name: Configure RidePulse package and branding
-        working-directory: launcher3
-        run: |
-          sed -i "s/applicationId 'app.lawnchair'/applicationId 'ro.boltprofit.assistant'/" build.gradle
-          sed -i 's/applicationIdSuffix ".debug"/applicationIdSuffix ""/' build.gradle
-          sed -i 's/Lawnchair (Debug)/RidePulse Launcher/' build.gradle
-          sed -i 's/resValue("string", "derived_app_name", "Lawnchair")/resValue("string", "derived_app_name", "RidePulse Launcher")/' build.gradle
+      - name: Configure RidePulse branding and driver modules
+        run: bash scripts/configure-ridepulse.sh
       - name: Build Launcher3-based launcher
         working-directory: launcher3
         run: ./gradlew --no-daemon assembleLawnWithQuickstepGithubDebug

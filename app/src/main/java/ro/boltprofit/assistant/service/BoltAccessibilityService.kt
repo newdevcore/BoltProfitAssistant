@@ -20,6 +20,8 @@ import ro.boltprofit.assistant.core.RideCalculator
 import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.UberOfferParser
 import ro.boltprofit.assistant.core.VehicleCosts
+import ro.boltprofit.assistant.state.RidePulseState
+import ro.boltprofit.assistant.state.RidePulsePhase
 import ro.boltprofit.assistant.data.AppDatabase
 import ro.boltprofit.assistant.data.RideRecord
 import java.util.Locale
@@ -245,7 +247,10 @@ class BoltAccessibilityService : AccessibilityService() {
         val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
             rejected -> updateDecision(id, "REFUZATĂ")
-            accepted || acceptedScreen -> updateDecision(id, "ACCEPTATĂ")
+            accepted || acceptedScreen -> {
+                updateDecision(id, "ACCEPTATĂ")
+                RidePulseState.tripAccepted(platform)
+            }
             expired -> updateDecision(id, "NEACCEPTATĂ")
         }
     }

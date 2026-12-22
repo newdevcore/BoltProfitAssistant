@@ -197,5 +197,32 @@ if root_strings.exists():
         text = text.replace("</resources>", '    <string name="ridepulse_widget_description">Statistici și comenzi rapide pentru curse Uber și Bolt.</string>\n</resources>')
     root_strings.write_text(text)
 
+# Place the RidePulse widget on the initial launcher workspace. Launcher3's default
+# layout parser binds this provider automatically on a fresh workspace/profile.
+workspace_dir = launcher / "lawnchair" / "res" / "xml"
+for layout_name, span_x in (
+    ("default_workspace_4x4.xml", 4),
+    ("default_workspace_4x5.xml", 4),
+    ("default_workspace_5x5.xml", 5),
+):
+    layout_file = workspace_dir / layout_name
+    if not layout_file.exists():
+        continue
+    layout_text = layout_file.read_text()
+    provider_class = "ro.boltprofit.assistant.widget.RidePulseWidgetProvider"
+    if provider_class not in layout_text:
+        widget_entry = f\'''    <!-- RidePulse driver dashboard widget: added automatically on a fresh workspace. -->
+    <appwidget
+        launcher:packageName="ro.boltprofit.assistant"
+        launcher:className="{provider_class}"
+        launcher:screen="1"
+        launcher:x="0"
+        launcher:y="0"
+        launcher:spanX="{span_x}"
+        launcher:spanY="2" />
+\'''
+        layout_text = layout_text.replace("</favorites>", widget_entry + "</favorites>")
+        layout_file.write_text(layout_text)
+
 print("RidePulse source sets, dependencies, app label, icon, services, widget and resource branding configured.")
 PY

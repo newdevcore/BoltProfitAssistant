@@ -46,37 +46,27 @@ object RidePulseIntents {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val primary = activity.packageManager.getLaunchIntentForPackage(primaryPackage) ?: return false
         val secondary = activity.packageManager.getLaunchIntentForPackage(secondaryPackage) ?: return false
-        if (!isRidePulseAccessibilityEnabled(activity)) return false
 
         return try {
-            // Put the secondary app into Recents first. Launch the primary app last so Android's
-            // split-screen docking action applies to it, then the accessibility service selects
-            // the already-running secondary task from the system task switcher.
+            // Android's supported app-pair mechanism is LAUNCH_ADJACENT + NEW_TASK.
+            // Start the first driver app, then request the second in the adjacent pane.
+            // On Android 12L+ the system can enter split-screen from a full-screen task.
             secondary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            // Start both tasks inside the original user click so Android's background
-            // activity-launch restrictions do not block the primary app after a delay.
+            primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
             activity.startActivity(secondary)
-            activity.startActivity(primary)
             Handler(Looper.getMainLooper()).postDelayed({
-                activity.sendBroadcast(
-                    Intent("ro.boltprofit.assistant.action.START_APP_PAIR")
-                        .setPackage(activity.packageName)
-                        .putExtra("secondary_package", secondaryPackage)
-                )
-            }, 900L)
+                try {
+                    activity.startActivity(primary)
+                } catch (_: Exception) {
+                    // The system may deny adjacent launch on OEM builds; the first app
+                    // remains open and Android keeps control of the multi-window decision.
+                }
+            }, 500L)
             true
         } catch (_: Exception) {
             false
         }
     }
 
-    private fun isRidePulseAccessibilityEnabled(context: Context): Boolean {
-        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        return manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { info ->
-                info.resolveInfo.serviceInfo.packageName == context.packageName &&
-                    info.resolveInfo.serviceInfo.name.endsWith("BoltAccessibilityService")
-            }
-    }
+
 }

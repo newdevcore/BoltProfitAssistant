@@ -13,6 +13,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Verify Launcher3 submodule
+        run: test -f launcher3/settings.gradle && git -C launcher3 rev-parse --short HEAD
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:

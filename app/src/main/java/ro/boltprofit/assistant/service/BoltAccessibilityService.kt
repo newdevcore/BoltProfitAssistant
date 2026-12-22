@@ -165,6 +165,7 @@ class BoltAccessibilityService : AccessibilityService() {
                         }
                         ocr.read(bitmap, { recognized ->
                             bitmap.recycle()
+                            updateRidePhaseFromText(eventPlatform, recognized)
                             val ocrOffer = parseOffer(eventPlatform, recognized)
                             val selected = when {
                                 ocrOffer == null -> eventOffer
@@ -455,6 +456,21 @@ class BoltAccessibilityService : AccessibilityService() {
         val text = rawText.lowercase(Locale.ROOT)
             .replace("ă", "a").replace("â", "a").replace("î", "i")
             .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+            .replace("’", "'")
+
+        // Explicit call-to-action labels reveal the current connection state:
+        // "Go offline" means the driver is online; "Go online" means offline.
+        val offlineActionVisible = listOf(
+            "go online", "become online", "conecteaza-te", "conecteaza te",
+            "devino online", "esti offline", "you're offline", "you are offline",
+            "offline mode", "start driving", "incepe sa conduci"
+        ).any(text::contains)
+        val onlineActionVisible = listOf(
+            "go offline", "become unavailable", "devino indisponibil",
+            "esti online", "you're online", "you are online", "online",
+            "stop accepting", "nu mai accepta curse", "deconecteaza-te"
+        ).any(text::contains)
+
         when {
             listOf("cursa in desfasurare", "trip in progress", "trip started", "pasager la bord", "incepe cursa", "start trip").any(text::contains) ->
                 RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
@@ -462,6 +478,10 @@ class BoltAccessibilityService : AccessibilityService() {
                 RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP, platform)
             listOf("in drum spre pasager", "navigate to pickup", "en route to pickup", "mergi la pasager").any(text::contains) ->
                 RidePulseState.setPhase(RidePulsePhase.PICKUP_EN_ROUTE, platform)
+            offlineActionVisible && !onlineActionVisible ->
+                RidePulseState.setPlatformOffline(platform)
+            onlineActionVisible && !offlineActionVisible ->
+                RidePulseState.setPlatformOnline(platform)
         }
     }
 

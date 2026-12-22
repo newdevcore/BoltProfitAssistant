@@ -45,7 +45,8 @@ class RidePulseWidgetProvider : AppWidgetProvider() {
                     "%.1f km plătiți  •  %.1f km în gol\n%.2f lei acceptate  •  %.2f lei combustibil",
                     state.paidKmToday,
                     state.deadheadKmToday,
-                    state.grossEarningsLei
+                    state.grossEarningsLei,
+                    state.fuelCostLei
                 )
             )
             val dashboard = Intent(context, RidePulseDashboardActivity::class.java)

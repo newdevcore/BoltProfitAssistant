@@ -1,33 +1,26 @@
-# Ride Profit Assistant – Android
+# RidePulse Launcher
 
-Aplicație Android Kotlin pentru analizarea locală a ofertelor afișate în Bolt Driver și Uber Driver.
+Android launcher for rideshare drivers (Uber/Bolt), built with Kotlin and Jetpack Compose.
 
-## Platforme și identificarea ofertelor
-- Bolt Driver Android package: `ee.mtakso.driver`
-- Uber Driver Android package: `com.ubercab.driver`
-- AccessibilityService monitorizează doar aceste aplicații.
-- Citește textul expus de arborele de accesibilitate; folosește OCR local ML Kit pe Android 11+ dacă textul nu poate fi parsat.
-- Parserul Uber cere tarif explicit în RON/lei, distanța de preluare și distanța cursei. Ofertele incomplete sunt respinse și nu primesc un verdict de profit.
+## Current repository modules
+- Existing local offer recognition and profitability calculation for Uber/Bolt, with offer history in Room.
+- Android HOME launcher intent and RidePulse dashboard.
+- Assisted multi-app reminder after recognized trip acceptance (manual Offline action in the provider app).
+- Local hotspot aggregation engine (only emits insights with at least three stored samples in a rolling 28-day window).
+- Foreground GPS telemetry service for paid vs deadhead distance, gated by Android location permission.
+- Local incident metadata vault and explicitly user-started, visible audio recording service.
+- Android notification listener declaration; it does not suppress notifications. The app directs the user to system Do Not Disturb settings instead.
 
-## Calcul și istoric
-- Costurile vehiculului sunt configurate local.
-- Comisioanele Bolt și Uber sunt setări separate.
-- Pentru Uber, comisionul trebuie introdus explicit și salvat; până atunci analiza apare ca incompletă, fără să prezinte un profit net fictiv.
-- Istoricul păstrează platforma fiecărei oferte (BOLT/UBER).
-- Room migration 1→2 adaugă platforma și păstrează istoricul existent.
+## Important implementation limits
+- Android does not expose a supported public API to force a driver app offline. RidePulse opens the other app and displays an assisted reminder; it does not auto-tap third-party UI.
+- Split-screen is OEM/launcher dependent. The UI reports failure where the OS refuses adjacent launches.
+- OCR reads what is visible through Android accessibility/screenshot APIs and ML Kit. Layout changes or incomplete cards may produce no result; incomplete values must never be treated as real fares or distances.
+- GPS categorization depends on an accurate phase signal. Current trip-state integration is a first pass; verify real Uber/Bolt trip-start/end states on each app version before relying on paid/deadhead totals.
+- Incident audio is visible and user-started. Covert capture and hidden rolling microphone buffers are not implemented. Camera recording and automatic screen capture are not implemented.
+- Android notification-listener access does not permit an app to silently hide all third-party notifications. Use Android DND policy/settings.
+- Quick replies copy a prepared message; RidePulse does not send a message automatically.
+- The hotspot engine currently provides a local aggregation primitive. Durable storage of trip GPS samples and a hotspot screen are not wired into the existing Room schema yet.
+- Fuel settings and calculations are estimates. Configure true fuel/electricity usage and prices; no example values should be treated as real vehicle data.
 
-## Configurare
-1. Instalează APK-ul.
-2. Configurează consumul, carburantul, costurile/km și comisioanele reale pentru fiecare platformă.
-3. Salvează setările.
-4. Activează Ride Profit Assistant în Setări Android → Accesibilitate.
-5. Acordă permisiunea „Afișare peste alte aplicații”.
-6. Deschide Bolt Driver sau Uber Driver și așteaptă o ofertă.
-
-## Limite importante
-- OCR-ul și formatul cardurilor trebuie validate pe versiunea instalată local a Uber Driver. Screenshot-ul furnizat este folosit pentru testarea parserului, nu ca sursă de date de producție.
-- Interfața Uber poate varia după oraș, tipul cursei, versiunea aplicației și experimentele de produs. Orice layout necunoscut este ignorat până la calibrare; nu sunt inventate distanțe.
-- Valoarea afișată în oferta Uber este tratată ca suma brută de intrare în calculator. Comisionul Uber se scade numai conform procentului real introdus de utilizator. Confirmă în raportul tău Uber dacă acel tarif este înainte sau după taxa Uber pentru a evita dubla scădere.
-- Istoricul de curse și plățile contului Uber nu sunt sincronizate prin API în această versiune. Monitorizarea ofertelor înseamnă doar citirea locală a cardului de ofertă afișat.
-- Aplicația nu acceptă, nu refuză și nu apasă butoane în aplicațiile platformelor.
-- Rezultatele sunt estimări bazate pe costurile configurate, nu profit contabil sau garanție de venit.
+## Building
+Run ./gradlew testDebugUnitTest assembleDebug. GitHub Actions builds and uploads the debug APK as an artifact.

@@ -211,7 +211,7 @@ for layout_name, span_x in (
     layout_text = layout_file.read_text()
     provider_class = "ro.boltprofit.assistant.widget.RidePulseWidgetProvider"
     if provider_class not in layout_text:
-        widget_entry = f\'''    <!-- RidePulse driver dashboard widget: added automatically on a fresh workspace. -->
+        widget_entry = f"""    <!-- RidePulse driver dashboard widget: added automatically on a fresh workspace. -->
     <appwidget
         launcher:packageName="ro.boltprofit.assistant"
         launcher:className="{provider_class}"
@@ -220,7 +220,7 @@ for layout_name, span_x in (
         launcher:y="0"
         launcher:spanX="{span_x}"
         launcher:spanY="2" />
-\'''
+"""
         layout_text = layout_text.replace("</favorites>", widget_entry + "</favorites>")
         layout_file.write_text(layout_text)
 

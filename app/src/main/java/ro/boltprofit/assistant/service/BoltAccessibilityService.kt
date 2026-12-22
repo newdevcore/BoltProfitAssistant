@@ -258,17 +258,20 @@ class BoltAccessibilityService : AccessibilityService() {
         val clicked = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         val rejected = clicked && listOf("refuz", "reject", "decline", "nu accept", "dismiss").any(event::contains)
         val accepted = clicked && listOf("acceptă", "accepta", "accept", "confirmă", "confirma").any(event::contains)
-        val acceptedScreen = listOf(
+        val tripStartedScreen = listOf(
             "cursă în desfășurare", "cursa in desfasurare",
+            "pasager la bord", "start trip", "trip started"
+        ).any(screen::contains)
+        val acceptedScreen = tripStartedScreen || listOf(
             "în drum spre pasager", "in drum spre pasager",
-            "mergi la pasager", "start trip", "trip started",
-            "navighează către pasager", "navigate to pickup"
+            "mergi la pasager", "navighează către pasager", "navigate to pickup"
         ).any(screen::contains)
         val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
             rejected -> updateDecision(id, "REFUZATĂ")
             accepted || acceptedScreen -> {
                 RidePulseState.tripAccepted(platform, pendingNetLeiPerKm)
+                if (tripStartedScreen) RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
                 updateDecision(id, "ACCEPTATĂ")
             }
             expired -> updateDecision(id, "NEACCEPTATĂ")

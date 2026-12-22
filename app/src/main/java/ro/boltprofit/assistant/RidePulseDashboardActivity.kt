@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -304,7 +305,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                     }
                     Surface(color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) androidx.compose.ui.graphics.Color(0xFF393541) else androidx.compose.ui.graphics.Color(0xFF263D35), shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) muted else androidx.compose.ui.graphics.Color(0xFF62D6A0), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.height(7.dp).fillMaxWidth(0.0f)) {}
+                            Surface(color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) muted else androidx.compose.ui.graphics.Color(0xFF62D6A0), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.height(7.dp).width(7.dp)) {}
                             Text(if (snapshot.phase == RidePulsePhase.OFF_SHIFT) "TURĂ OPRITĂ" else "TURĂ ACTIVĂ", color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) muted else androidx.compose.ui.graphics.Color(0xFF82E0B4), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }

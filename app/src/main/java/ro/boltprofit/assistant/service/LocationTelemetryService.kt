@@ -47,6 +47,12 @@ class LocationTelemetryService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            fused.removeLocationUpdates(callback)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (!hasLocationPermission()) { stopSelf(); return START_NOT_STICKY }
         startForeground(501, NotificationCompat.Builder(this, "ridepulse_tracking")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
@@ -112,4 +118,8 @@ class LocationTelemetryService : Service() {
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_STOP = "ro.boltprofit.assistant.action.STOP_LOCATION_TELEMETRY"
+    }
 }

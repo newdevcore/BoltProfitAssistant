@@ -7,6 +7,11 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -17,10 +22,14 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import ro.boltprofit.assistant.state.RidePulsePhase
 import ro.boltprofit.assistant.state.RidePulseState
+import ro.boltprofit.assistant.data.AppDatabase
+import ro.boltprofit.assistant.data.HotspotSampleEntity
 
 class LocationTelemetryService : Service() {
     private lateinit var fused: com.google.android.gms.location.FusedLocationProviderClient
     private var previous: Location? = null
+    private var lastHotspotSampleAt = 0L
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach(::processLocation)
@@ -30,6 +39,7 @@ class LocationTelemetryService : Service() {
     override fun onCreate() {
         super.onCreate()
         fused = LocationServices.getFusedLocationProviderClient(this)
+        RidePulseState.initialize(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("ridepulse_tracking", "RidePulse GPS", NotificationManager.IMPORTANCE_LOW)
         )
@@ -39,7 +49,7 @@ class LocationTelemetryService : Service() {
         if (!hasLocationPermission()) { stopSelf(); return START_NOT_STICKY }
         startForeground(501, NotificationCompat.Builder(this, "ridepulse_tracking")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("RidePulse Launcher")
+            .setContentTitle("RidePulse")
             .setContentText("Monitorizare GPS activă • KM plătiți și în gol")
             .setOngoing(true).build())
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
@@ -57,8 +67,34 @@ class LocationTelemetryService : Service() {
         val elapsed = location.time - old.time
         if (distanceKm <= 0.001 || distanceKm > 0.25 || elapsed <= 0 || elapsed > 60000) return
         if (location.accuracy > 35f || old.accuracy > 35f) return
-        when (RidePulseState.snapshot.value.phase) {
-            RidePulsePhase.ON_TRIP_PAID -> RidePulseState.addDistance(distanceKm, 0.0)
+        val phase = RidePulseState.snapshot.value.phase
+        val prefs = getSharedPreferences(BoltAccessibilityService.PREFS, MODE_PRIVATE)
+        val consumption = prefs.getString("consumption", "7.0")?.toDoubleOrNull() ?: 7.0
+        val fuelPrice = prefs.getString("fuel", "7.50")?.toDoubleOrNull() ?: 7.5
+        RidePulseState.addFuelCost(distanceKm * consumption.coerceAtLeast(0.0) / 100.0 * fuelPrice.coerceAtLeast(0.0))
+        when (phase) {
+            RidePulsePhase.ON_TRIP_PAID -> {
+                RidePulseState.addDistance(distanceKm, 0.0)
+                val now = location.time
+                val estimatedNetPerKm = RidePulseState.snapshot.value.activeNetLeiPerKm
+                if (estimatedNetPerKm > 0.0 && now - lastHotspotSampleAt >= 60_000L) {
+                    lastHotspotSampleAt = now
+                    scope.launch {
+                        try {
+                            AppDatabase.get(this@LocationTelemetryService).rideDao().insertHotspotSample(
+                                HotspotSampleEntity(
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    timestamp = now,
+                                    valueLeiPerKm = estimatedNetPerKm
+                                )
+                            )
+                        } catch (error: Exception) {
+                            Log.w("RidePulseGPS", "Could not persist hotspot sample", error)
+                        }
+                    }
+                }
+            }
             RidePulsePhase.IDLE_MULTI_APP, RidePulsePhase.PICKUP_EN_ROUTE, RidePulsePhase.DEADHEAD_RETURN ->
                 RidePulseState.addDistance(0.0, distanceKm)
             else -> Unit
@@ -69,6 +105,10 @@ class LocationTelemetryService : Service() {
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    override fun onDestroy() { fused.removeLocationUpdates(callback); super.onDestroy() }
+    override fun onDestroy() {
+        fused.removeLocationUpdates(callback)
+        scope.cancel()
+        super.onDestroy()
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 }

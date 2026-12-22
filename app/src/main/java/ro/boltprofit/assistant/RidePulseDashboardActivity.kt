@@ -33,6 +33,9 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Forum
@@ -236,6 +239,23 @@ class RidePulseDashboardActivity : ComponentActivity() {
         toast("Mesaj copiat. Îl poți lipi în aplicația de transport.")
     }
 
+    private fun loadQuickMessages(): List<String> {
+        val raw = getSharedPreferences("ridepulse_quick_messages", MODE_PRIVATE)
+            .getString("messages", null)
+        return raw?.split("\\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: listOf(
+                "Bună ziua! Ajung la punctul de preluare în câteva minute.",
+                "Sunt la punctul de preluare. Vă rog să verificați locația.",
+                "Traficul este aglomerat. Vă țin la curent cu timpul estimat."
+            )
+    }
+
+    private fun saveQuickMessages(messages: List<String>) {
+        getSharedPreferences("ridepulse_quick_messages", MODE_PRIVATE).edit()
+            .putString("messages", messages.joinToString("\\n"))
+            .apply()
+    }
+
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     companion object {
@@ -254,7 +274,12 @@ class RidePulseDashboardActivity : ComponentActivity() {
         var selectedPage by remember { mutableStateOf(0) }
         var showCosts by remember { mutableStateOf(false) }
         var showHistory by remember { mutableStateOf(false) }
-        var showIncidents by remember { mutableStateOf(false) }
+        var showIncidentTools by remember { mutableStateOf(false) }
+        var showQuickMessageManager by remember { mutableStateOf(false) }
+        var showQuickMessageEditor by remember { mutableStateOf(false) }
+        var quickMessages by remember { mutableStateOf(activity.loadQuickMessages()) }
+        var editingQuickMessage by remember { mutableStateOf(-1) }
+        var quickMessageDraft by remember { mutableStateOf("") }
         var showInsights by remember { mutableStateOf(false) }
         val accent = androidx.compose.ui.graphics.Color(0xFFC5AEFF)
         val ink = androidx.compose.ui.graphics.Color(0xFF121119)
@@ -377,6 +402,31 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                 Spacer(Modifier.height(0.dp))
                                 Text("  Pornește monitorizarea GPS")
                             }
+                            PageSectionTitle("Mesaje rapide", "Atinge un mesaj pentru a-l copia și trimite pasagerului.")
+                            quickMessages.forEach { message ->
+                                Card(
+                                    onClick = { activity.copyQuickReply(message) },
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF302B3D)),
+                                    modifier = Modifier.fillMaxWidth(0.92f)
+                                ) {
+                                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(color = accent, shape = androidx.compose.foundation.shape.CircleShape) {
+                                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Chat, null, tint = ink, modifier = Modifier.padding(8.dp))
+                                        }
+                                        Text(message, modifier = Modifier.weight(1f), color = white, style = MaterialTheme.typography.bodyMedium)
+                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ContentCopy, null, tint = muted)
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { selectedPage = 3; showQuickMessageManager = true }, modifier = Modifier.fillMaxWidth()) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Edit, null)
+                                Text("  Editează mesajele")
+                            }
+                            Button(onClick = { showIncidentTools = true }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Security, null)
+                                Text("  Instrumente incidente")
+                            }
                             if (snapshot.needsOfflineProvider != null) {
                                 InfoCard("Acțiune necesară", "Deschide ${snapshot.needsOfflineProvider} și setează manual statusul Offline.") {
                                     Button(onClick = {
@@ -460,22 +510,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             SettingsAction("Overlay rentabilitate", "Permite afișarea informațiilor peste aplicații", androidx.compose.material.icons.Icons.Filled.Layers) { activity.openOverlaySettings() }
                             SettingsAction("Costuri și praguri", "Consum, combustibil, comisioane și chirie", androidx.compose.material.icons.Icons.Filled.Payments) { showCosts = true }
                             SettingsAction("Monitorizare GPS", "Pornește sau oprește colectarea poziției", androidx.compose.material.icons.Icons.Filled.MyLocation) { activity.requestLocation() }
-                            SettingsAction("Mesaje rapide", "Copiază răspunsuri pentru pasageri", androidx.compose.material.icons.Icons.Filled.Forum) {
-                                activity.copyQuickReply("Bună ziua! Ajung la punctul de preluare în câteva minute.")
-                            }
-                            SettingsAction("Instrumente incidente", "Metadate, captură și arhivare", androidx.compose.material.icons.Icons.Filled.Security) { showIncidents = !showIncidents }
-                            if (showIncidents) {
-                                InfoCard("Înregistrări și confidențialitate", "Folosește aceste funcții numai cu respectarea legii și a consimțământului persoanelor înregistrate.")
-                                Button(onClick = { activity.captureIncidentMetadata() }, modifier = Modifier.fillMaxWidth()) { Text("Salvează poziția și metadatele") }
-                                OutlinedButton(onClick = { activity.startAudio() }, modifier = Modifier.fillMaxWidth()) { Text("Pornește înregistrarea audio") }
-                                OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește înregistrarea audio") }
-                                OutlinedButton(onClick = { activity.startScreenCapture() }, modifier = Modifier.fillMaxWidth()) { Text("Înregistrează ecranul (video)") }
-                                OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentVideoService::class.java).setAction(IncidentVideoService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește video") }
-                                OutlinedButton(onClick = {
-                                    activity.sendBroadcast(Intent(BoltAccessibilityService.ACTION_CAPTURE_INCIDENT_SCREENSHOT).setPackage(activity.packageName))
-                                    activity.toast("Cerere de captură trimisă serviciului Accessibility.")
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Salvează screenshot incident") }
-                                OutlinedButton(onClick = { activity.shareLatestIncident() }, modifier = Modifier.fillMaxWidth()) { Text("Partajează dovezile salvate") }
+                            SettingsAction("Mesaje rapide", "Adaugă, editează sau șterge răspunsurile de pe Acasă", androidx.compose.material.icons.Icons.Filled.Forum) {
+                                showQuickMessageManager = true
                             }
                         }
                     }
@@ -484,6 +520,93 @@ class RidePulseDashboardActivity : ComponentActivity() {
             }
         }
         if (showCosts) CostSettingsDialog(activity) { showCosts = false }
+
+        if (showIncidentTools) {
+            AlertDialog(
+                onDismissRequest = { showIncidentTools = false },
+                title = { Text("Instrumente incidente") },
+                text = {
+                    Column(Modifier.height(390.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Folosește aceste funcții numai cu respectarea legii și a consimțământului persoanelor înregistrate.", style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { activity.captureIncidentMetadata() }, modifier = Modifier.fillMaxWidth()) { Text("Salvează poziția și metadatele") }
+                        OutlinedButton(onClick = { activity.startAudio() }, modifier = Modifier.fillMaxWidth()) { Text("Pornește înregistrarea audio") }
+                        OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește înregistrarea audio") }
+                        OutlinedButton(onClick = { activity.startScreenCapture() }, modifier = Modifier.fillMaxWidth()) { Text("Înregistrează ecranul (video)") }
+                        OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentVideoService::class.java).setAction(IncidentVideoService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește video") }
+                        OutlinedButton(onClick = {
+                            activity.sendBroadcast(Intent(BoltAccessibilityService.ACTION_CAPTURE_INCIDENT_SCREENSHOT).setPackage(activity.packageName))
+                            activity.toast("Cerere de captură trimisă serviciului Accessibility.")
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Salvează screenshot incident") }
+                        OutlinedButton(onClick = { activity.shareLatestIncident() }, modifier = Modifier.fillMaxWidth()) { Text("Partajează dovezile salvate") }
+                    }
+                },
+                confirmButton = { OutlinedButton(onClick = { showIncidentTools = false }) { Text("Închide") } }
+            )
+        }
+
+        if (showQuickMessageManager) {
+            AlertDialog(
+                onDismissRequest = { showQuickMessageManager = false },
+                title = { Text("Gestionează mesajele rapide") },
+                text = {
+                    Column(Modifier.height(380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickMessages.forEachIndexed { index, message ->
+                            Card(colors = CardDefaults.cardColors(containerColor = panel), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Text(message, color = white, style = MaterialTheme.typography.bodyMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = {
+                                            editingQuickMessage = index
+                                            quickMessageDraft = message
+                                            showQuickMessageEditor = true
+                                        }, modifier = Modifier.weight(1f)) { Text("Editează") }
+                                        OutlinedButton(onClick = {
+                                            quickMessages = quickMessages.toMutableList().also { it.removeAt(index) }
+                                            activity.saveQuickMessages(quickMessages)
+                                        }, modifier = Modifier.weight(1f)) { Text("Șterge") }
+                                    }
+                                }
+                            }
+                        }
+                        Button(onClick = {
+                            editingQuickMessage = -1
+                            quickMessageDraft = ""
+                            showQuickMessageEditor = true
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Adaugă mesaj") }
+                    }
+                },
+                confirmButton = { OutlinedButton(onClick = { showQuickMessageManager = false }) { Text("Gata") } }
+            )
+        }
+
+        if (showQuickMessageEditor) {
+            AlertDialog(
+                onDismissRequest = { showQuickMessageEditor = false },
+                title = { Text(if (editingQuickMessage < 0) "Mesaj nou" else "Editează mesajul") },
+                text = {
+                    OutlinedTextField(
+                        value = quickMessageDraft,
+                        onValueChange = { quickMessageDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        label = { Text("Textul mesajului") }
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        val value = quickMessageDraft.trim()
+                        if (value.isNotEmpty()) {
+                            quickMessages = quickMessages.toMutableList().also {
+                                if (editingQuickMessage < 0) it.add(value) else it[editingQuickMessage] = value
+                            }
+                            activity.saveQuickMessages(quickMessages)
+                        }
+                        showQuickMessageEditor = false
+                    }) { Text("Salvează") }
+                },
+                dismissButton = { OutlinedButton(onClick = { showQuickMessageEditor = false }) { Text("Anulează") } }
+            )
+        }
     }
 
     @Composable

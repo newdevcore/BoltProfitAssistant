@@ -224,7 +224,8 @@ class BoltAccessibilityService : AccessibilityService() {
             val rootPackage = root.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
             // Avoid matching the primary app's own screen. Recents is rendered by the
             // launcher/Quickstep or System UI window on Pixel devices.
-            val isTaskSwitcher = rootPackage.contains("launcher") || rootPackage.contains("systemui")
+            val isTaskSwitcher = rootPackage == packageName.lowercase(Locale.ROOT) ||
+                rootPackage.contains("launcher") || rootPackage.contains("systemui")
             val clicked = if (isTaskSwitcher) {
                 try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
             } else false

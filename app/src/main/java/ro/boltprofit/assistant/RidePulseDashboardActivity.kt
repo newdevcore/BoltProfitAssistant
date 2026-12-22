@@ -265,13 +265,13 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             Button(onClick = { RidePulseIntents.launch(activity, RidePulseIntents.WAZE) }) { Text("Waze") }
                         }
                         OutlinedButton(onClick = {
-                            if (!RidePulseIntents.launchUberBoltSplit(activity)) activity.toast("Nu am putut porni Uber + Bolt în split-screen.")
+                            if (!RidePulseIntents.launchUberBoltSplit(activity)) activity.toast("Verifică instalarea Uber/Bolt și activează serviciul RidePulse Accessibility pentru split-screen automat.")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Uber + Bolt • stânga / dreapta") }
                         OutlinedButton(onClick = {
-                            if (!RidePulseIntents.launchUberWazeSplit(activity)) activity.toast("Nu am putut porni Uber + Waze în split-screen.")
+                            if (!RidePulseIntents.launchUberWazeSplit(activity)) activity.toast("Verifică instalarea Uber/Waze și activează serviciul RidePulse Accessibility pentru split-screen automat.")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Uber + Waze • split-screen") }
                         OutlinedButton(onClick = {
-                            if (!RidePulseIntents.launchBoltWazeSplit(activity)) activity.toast("Nu am putut porni Bolt + Waze în split-screen.")
+                            if (!RidePulseIntents.launchBoltWazeSplit(activity)) activity.toast("Verifică instalarea Bolt/Waze și activează serviciul RidePulse Accessibility pentru split-screen automat.")
                         }, modifier = Modifier.fillMaxWidth()) { Text("Bolt + Waze • split-screen") }
                         OutlinedButton(onClick = {
                             when (RidePulseIntents.launchTripleTiling(activity)) {
@@ -279,8 +279,6 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                     activity.toast("Android standard pe Pixel 6 nu oferă trei ferestre simultane. Sunt disponibile doar două aplicații în split-screen.")
                                 RidePulseIntents.TripleTilingResult.APP_MISSING ->
                                     activity.toast("Instalează Uber Driver, Bolt Driver și Waze înainte de a folosi acest preset.")
-                                RidePulseIntents.TripleTilingResult.FAILED ->
-                                    activity.toast("Freeform este activat, dar sistemul sau una dintre aplicații a refuzat ferestrele multiple.")
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("3 aplicații • mod experimental (Freeform)") }
                     }

@@ -195,6 +195,7 @@ private fun PixelLauncher(
         }.toMap())
     }
     var wallpaperDialog by remember { mutableStateOf(false) }
+    var applyToLockScreen by remember { mutableStateOf(false) }
     var wallpaperRefresh by remember { mutableIntStateOf(0) }
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val pager = rememberPagerState(pageCount = { pages.size })
@@ -231,7 +232,8 @@ private fun PixelLauncher(
     val wallpaperPicker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
-                WallpaperManager.getInstance(context).setStream(stream, null, true, WallpaperManager.FLAG_SYSTEM)
+                WallpaperManager.getInstance(context).setStream(stream, null, true,
+                        WallpaperManager.FLAG_SYSTEM or if (applyToLockScreen) WallpaperManager.FLAG_LOCK else 0)
             }
         }.onFailure { android.widget.Toast.makeText(context, "Nu am putut seta wallpaperul.", android.widget.Toast.LENGTH_LONG).show() }
     }
@@ -595,7 +597,15 @@ private fun PixelLauncher(
         if (wallpaperDialog) {
             AlertDialog(onDismissRequest = { wallpaperDialog = false },
                 title = { Text("Wallpaper") },
-                text = { Text("Alege o imagine din galerie. Aceasta va fi setată ca fundal al ecranului principal și al sistemului.") },
+                text = {
+                    Column {
+                        Text("Alege o imagine pentru fundalul launcherului.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Aplică și pe ecranul de blocare", modifier = Modifier.weight(1f))
+                            Switch(checked = applyToLockScreen, onCheckedChange = { applyToLockScreen = it })
+                        }
+                    }
+                },
                 confirmButton = { TextButton(onClick = { wallpaperDialog = false; wallpaperPicker.launch("image/*") }) { Text("Alege imagine") } },
                 dismissButton = { TextButton(onClick = { wallpaperDialog = false }) { Text("Anulează") } })
         }

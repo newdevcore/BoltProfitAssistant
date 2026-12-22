@@ -77,6 +77,8 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 private const val PREFS = "ridepulse_launcher"
 private const val KEY_PAGES = "home_pages"
@@ -229,6 +231,34 @@ private fun PixelLauncher(
         }
     }
 
+    val backupExporter = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val json = JSONObject().apply {
+                put("version", 1)
+                put("pages", JSONArray().apply { pages.forEach { put(JSONArray(it)) } })
+                put("dock", JSONArray(dock))
+                put("columns", columns)
+            }
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json.toString(2)) }
+        }.onFailure { android.widget.Toast.makeText(context, "Exportul nu a reușit.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+    val backupImporter = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) runCatching {
+            val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Fișier gol")
+            val root = JSONObject(json)
+            val importedPages = root.getJSONArray("pages")
+            val restoredPages = (0 until importedPages.length()).map { index ->
+                val row = importedPages.getJSONArray(index)
+                (0 until row.length()).map { row.getString(it) }
+            }
+            if (restoredPages.isNotEmpty()) savePages(restoredPages)
+            val importedDock = root.optJSONArray("dock")
+            if (importedDock != null) saveDock((0 until importedDock.length()).map { importedDock.getString(it) })
+            columns = root.optInt("columns", columns).coerceIn(3, 6)
+            prefs.edit().putInt(KEY_COLUMNS, columns).apply()
+            android.widget.Toast.makeText(context, "Configurația launcherului a fost restaurată.", android.widget.Toast.LENGTH_SHORT).show()
+        }.onFailure { android.widget.Toast.makeText(context, "Backup invalid sau incompatibil.", android.widget.Toast.LENGTH_LONG).show() }
+    }
     val wallpaperPicker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -421,6 +451,10 @@ private fun PixelLauncher(
                             TextButton(onClick = { wallpaperDialog = true }) { Icon(Icons.Default.Wallpaper, null); Text("Wallpaper") }
                             TextButton(onClick = { drawer = true }) { Icon(Icons.Default.Add, null); Text("Aplicații") }
                             TextButton(onClick = { editMode = false }) { Icon(Icons.Default.Close, null); Text("Gata") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            TextButton(onClick = { backupExporter.launch("ridepulse-launcher-backup.json") }) { Text("Exportă layout") }
+                            TextButton(onClick = { backupImporter.launch(arrayOf("application/json")) }) { Text("Importă layout") }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             Text("Coloane", color = PixelMuted, fontSize = 12.sp)

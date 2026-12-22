@@ -35,7 +35,7 @@ object IncidentVaultManager {
         activeIncidentDirectory?.takeIf { it.exists() }?.let { return it }
         val root = File(context.filesDir, "incidents")
         return root.walkTopDown()
-            .filter { it.isDirectory && it.listFiles()?.any(File::isFile) == true }
+            .filter { it.isDirectory && it.listFiles()?.any { child -> child.isFile } == true }
             .maxByOrNull { it.lastModified() }
     }
 

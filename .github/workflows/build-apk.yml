@@ -37,7 +37,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ridepulse-launcher3-debug-apk
+          name: ridepulse-launcher-debug-apk
           path: launcher3/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30

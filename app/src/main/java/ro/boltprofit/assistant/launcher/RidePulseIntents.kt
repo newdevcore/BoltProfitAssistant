@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.TextUtils
 import android.view.accessibility.AccessibilityManager
 
 object RidePulseIntents {
@@ -57,19 +56,17 @@ object RidePulseIntents {
             // the already-running secondary task from the system task switcher.
             secondary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Start both tasks inside the original user click so Android's background
+            // activity-launch restrictions do not block the primary app after a delay.
             activity.startActivity(secondary)
+            activity.startActivity(primary)
             Handler(Looper.getMainLooper()).postDelayed({
-                try {
-                    activity.startActivity(primary)
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        activity.sendBroadcast(
-                            Intent("ro.boltprofit.assistant.action.START_APP_PAIR")
-                                .setPackage(activity.packageName)
-                                .putExtra("secondary_package", secondaryPackage)
-                        )
-                    }, 900L)
-                } catch (_: Exception) { }
-            }, 550L)
+                activity.sendBroadcast(
+                    Intent("ro.boltprofit.assistant.action.START_APP_PAIR")
+                        .setPackage(activity.packageName)
+                        .putExtra("secondary_package", secondaryPackage)
+                )
+            }, 900L)
             true
         } catch (_: Exception) {
             false

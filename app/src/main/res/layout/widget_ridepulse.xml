@@ -50,12 +50,14 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <View
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="12dp"
         android:layout_marginBottom="10dp"
-        android:background="#35FFFFFF" />
+        android:background="#35FFFFFF"
+        android:importantForAccessibility="no"
+        android:text="" />
 
     <TextView
         android:layout_width="wrap_content"

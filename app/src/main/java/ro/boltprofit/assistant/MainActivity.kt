@@ -570,13 +570,26 @@ private fun PixelLauncher(
             AlertDialog(
                 onDismissRequest = { selectedDockPackage = null },
                 title = { Text(app?.label ?: "Aplicație") },
-                text = { Text("Elimini această aplicație din dock? Aplicația nu va fi dezinstalată.") },
+                text = { Text("Mută pictograma în dock sau elimin-o de aici. Aplicația nu va fi dezinstalată.") },
                 confirmButton = {
-                    TextButton(onClick = { saveDock(dock.filterNot { it == pkg }); selectedDockPackage = null }) {
-                        Icon(Icons.Default.Remove, null); Text("Elimină din dock")
-                    }
+                    TextButton(onClick = {
+                        val index = dock.indexOf(pkg)
+                        if (index > 0) saveDock(dock.toMutableList().also { val item = it.removeAt(index); it.add(index - 1, item) })
+                        selectedDockPackage = null
+                    }) { Text("Mută la stânga") }
                 },
-                dismissButton = { TextButton(onClick = { selectedDockPackage = null }) { Text("Anulează") } }
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            val index = dock.indexOf(pkg)
+                            if (index >= 0 && index < dock.lastIndex) saveDock(dock.toMutableList().also { val item = it.removeAt(index); it.add(index + 1, item) })
+                            selectedDockPackage = null
+                        }) { Text("Dreapta") }
+                        TextButton(onClick = { saveDock(dock.filterNot { it == pkg }); selectedDockPackage = null }) {
+                            Icon(Icons.Default.Remove, null); Text("Elimină")
+                        }
+                    }
+                }
             )
         }
         if (wallpaperDialog) {

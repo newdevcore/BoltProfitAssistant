@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppTab { HOME, INSIGHTS, HISTORY, SETTINGS }
+private enum class AppTab { HOME, INSIGHTS, HISTORY, SETTINGS, RIDEPULSE }
 
 @Composable
 private fun BoltProfitApp() {
@@ -102,6 +102,7 @@ private fun BoltProfitApp() {
                     NavigationBarItem(selectedTab == AppTab.INSIGHTS, { selectedTab = AppTab.INSIGHTS }, icon = { Icon(Icons.Filled.BarChart, null) }, label = { Text("Analiză") }, colors = navColors())
                     NavigationBarItem(selectedTab == AppTab.HISTORY, { selectedTab = AppTab.HISTORY }, icon = { Icon(Icons.Filled.History, null) }, label = { Text("Istoric") }, colors = navColors())
                     NavigationBarItem(selectedTab == AppTab.SETTINGS, { selectedTab = AppTab.SETTINGS }, icon = { Icon(Icons.Filled.Tune, null) }, label = { Text("Setări") }, colors = navColors())
+                    NavigationBarItem(selectedTab == AppTab.RIDEPULSE, { selectedTab = AppTab.RIDEPULSE }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("RidePulse") }, colors = navColors())
                 }
             }
         ) { padding ->
@@ -110,6 +111,7 @@ private fun BoltProfitApp() {
                 AppTab.INSIGHTS -> InsightsScreen(Modifier.padding(padding), displayRides)
                 AppTab.HISTORY -> HistoryScreen(Modifier.padding(padding), displayRides)
                 AppTab.SETTINGS -> SettingsScreen(Modifier.padding(padding), prefs, context)
+                AppTab.RIDEPULSE -> RidePulseHub(context)
             }
         }
     }
@@ -423,4 +425,126 @@ private fun EmptyState(icon: @Composable () -> Unit, title: String, body: String
             Text(body, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         }
     }
+}
+
+
+@Composable
+private fun RidePulseHub(context: Context) {
+    val snapshot by ro.boltprofit.assistant.state.RidePulseState.snapshot.collectAsState()
+    val prefs = remember { context.getSharedPreferences(ro.boltprofit.assistant.service.BoltAccessibilityService.PREFS, Context.MODE_PRIVATE) }
+    var consumption by remember { mutableStateOf(prefs.getString("vehicle_consumption", "7.0") ?: "7.0") }
+    var unitPrice by remember { mutableStateOf(prefs.getString("vehicle_unit_price", "7.5") ?: "7.5") }
+    var minKm by remember { mutableStateOf(prefs.getString("minimum", "2.5") ?: "2.5") }
+    var minHour by remember { mutableStateOf(prefs.getString("minimum_hour", "45") ?: "45") }
+    var clientMode by remember { mutableStateOf(false) }
+    val panel = Color(0xFF171A18)
+    val accent = Color(0xFF20C477)
+    val money: (Double) -> String = { String.format(Locale("ro", "RO"), "%.2f lei", it) }
+    val totalKm = snapshot.paidKmToday + snapshot.deadheadKmToday
+    val computedCost = (totalKm / 100.0) * (consumption.toDoubleOrNull() ?: 0.0) * (unitPrice.toDoubleOrNull() ?: 0.0)
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("RIDEPULSE", color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp, letterSpacing = 1.4.sp)
+                Text("Rideshare command center", color = Muted, fontSize = 12.sp)
+            }
+            Surface(color = panel, shape = CircleShape) { Text("● LIVE", color = accent, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF173B2A)), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("STAREA TUREI", color = Color(0xFFB8E8CE), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(snapshot.phase.name.replace("_", " "), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Furnizor activ: ${snapshot.activeProvider ?: "Niciunul"}", color = Color(0xFFB8E8CE), fontSize = 12.sp)
+                if (snapshot.needsOfflineProvider != null) {
+                    Text("Oprește comenzile pe ${snapshot.needsOfflineProvider}", color = Color(0xFFFFCF78), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Deschide aplicația corespunzătoare și treci manual Offline.", color = Color.White, fontSize = 12.sp)
+                    Button(onClick = {
+                        val pkg = if (snapshot.needsOfflineProvider == "BOLT") ro.boltprofit.assistant.launcher.RidePulseIntents.BOLT else ro.boltprofit.assistant.launcher.RidePulseIntents.UBER
+                        ro.boltprofit.assistant.launcher.RidePulseIntents.launch(context, pkg)
+                    }) { Text("Deschide ${snapshot.needsOfflineProvider}") }
+                }
+            }
+        }
+        Text("Lansare rapidă", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickApp("Uber", ro.boltprofit.assistant.launcher.RidePulseIntents.UBER, context, Modifier.weight(1f))
+            QuickApp("Bolt", ro.boltprofit.assistant.launcher.RidePulseIntents.BOLT, context, Modifier.weight(1f))
+            QuickApp("Waze", ro.boltprofit.assistant.launcher.RidePulseIntents.WAZE, context, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val ok = ro.boltprofit.assistant.launcher.RidePulseIntents.launchRideAppsSplit(context as androidx.activity.ComponentActivity)
+                if (!ok) android.widget.Toast.makeText(context, "Split-screen nu este disponibil sau lipsește o aplicație.", android.widget.Toast.LENGTH_LONG).show()
+            }, modifier = Modifier.weight(1f)) { Text("50/50 Rides") }
+            Button(onClick = { ro.boltprofit.assistant.launcher.RidePulseIntents.launch(context, ro.boltprofit.assistant.launcher.RidePulseIntents.WAZE) }, modifier = Modifier.weight(1f)) { Text("Deschide Waze") }
+        }
+        Text("Contabilitate tură", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("KM plătiți", String.format(Locale("ro", "RO"), "%.2f", snapshot.paidKmToday), Modifier.weight(1f))
+            SummaryTile("KM în gol", String.format(Locale("ro", "RO"), "%.2f", snapshot.deadheadKmToday), Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Brut introdus", money(snapshot.grossEarningsLei), Modifier.weight(1f))
+            SummaryTile("Combustibil estimat", money(computedCost), Modifier.weight(1f))
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Vehicul & praguri", color = Color.White, fontWeight = FontWeight.Bold)
+                OutlinedTextField(consumption, { consumption = it }, label = { Text("Consum / 100 km") }, singleLine = true)
+                OutlinedTextField(unitPrice, { unitPrice = it }, label = { Text("Preț unitate lei") }, singleLine = true)
+                OutlinedTextField(minKm, { minKm = it }, label = { Text("Prag minim lei/km") }, singleLine = true)
+                OutlinedTextField(minHour, { minHour = it }, label = { Text("Prag minim lei/oră") }, singleLine = true)
+                Button(onClick = {
+                    prefs.edit().putString("vehicle_consumption", consumption).putString("vehicle_unit_price", unitPrice).putString("minimum", minKm).putString("minimum_hour", minHour).apply()
+                    ro.boltprofit.assistant.state.RidePulseState.setFuelCost(computedCost)
+                }) { Text("Salvează setările vehiculului") }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Mod client în mașină", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Protejează interfața launcherului. Android nu permite ascunderea garantată a tuturor notificărilor aplicațiilor terțe.", color = Color.LightGray, fontSize = 12.sp)
+                Switch(clientMode, {
+                    clientMode = it
+                    ro.boltprofit.assistant.state.RidePulseState.setPhase(if (it) ro.boltprofit.assistant.state.RidePulsePhase.PRIVACY_LOCKED else ro.boltprofit.assistant.state.RidePulsePhase.IDLE_MULTI_APP)
+                    if (it) context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }) { Text("Setări DND") }
+                    Button(onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)) }) { Text("Setări ecran") }
+                }
+                Text("Răspuns rapid (copiere text)", color = Color.White, fontWeight = FontWeight.SemiBold)
+                listOf("Sunt la 2 minute.", "Aștept la pin.", "Trafic blocat. Revin cu actualizare.").forEach { reply ->
+                    OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("RidePulse", reply))
+                    }, modifier = Modifier.fillMaxWidth()) { Text(reply) }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Dovezi incident", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Înregistrarea este explicită, vizibilă și necesită permisiune Microfon. Nu există buffer secret în fundal.", color = Color.LightGray, fontSize = 12.sp)
+                Button(onClick = {
+                    val intent = Intent(context, ro.boltprofit.assistant.service.IncidentAudioService::class.java).setAction(ro.boltprofit.assistant.service.IncidentAudioService.ACTION_START)
+                    if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+                }, modifier = Modifier.fillMaxWidth()) { Text("REC INCIDENT • Start audio") }
+                Button(onClick = {
+                    context.startService(Intent(context, ro.boltprofit.assistant.service.IncidentAudioService::class.java).setAction(ro.boltprofit.assistant.service.IncidentAudioService.ACTION_STOP))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Oprește înregistrarea") }
+            }
+        }
+        Text("Radar hotspot: tiparele apar numai după minimum 3 eșantioane locale. Datele nu se generează artificial.", color = Color.LightGray, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun QuickApp(title: String, packageName: String, context: Context, modifier: Modifier = Modifier) {
+    Button(onClick = {
+        val ok = ro.boltprofit.assistant.launcher.RidePulseIntents.launch(context, packageName)
+        if (!ok) android.widget.Toast.makeText(context, "$title nu este instalată.", android.widget.Toast.LENGTH_SHORT).show()
+    }, modifier = modifier) { Text(title) }
 }

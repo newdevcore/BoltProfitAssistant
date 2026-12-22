@@ -210,12 +210,23 @@ class BoltAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             packageName.substringAfterLast('.').lowercase(Locale.ROOT)
         }
-        val candidates = setOf(label, packageName.substringAfterLast('.').lowercase(Locale.ROOT))
-            .filter { it.length >= 3 }
+        val brandTerms = when (packageName) {
+            UBER_PACKAGE -> setOf("uber", "uber driver")
+            BOLT_PACKAGE -> setOf("bolt", "bolt driver")
+            "com.waze" -> setOf("waze")
+            else -> emptySet()
+        }
+        val candidates = (brandTerms + label).filter { it.length >= 3 }
 
         for (window in windows) {
             val root = try { window.root } catch (_: Exception) { null } ?: continue
-            val clicked = try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
+            val rootPackage = root.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            // Avoid matching the primary app's own screen. Recents is rendered by the
+            // launcher/Quickstep or System UI window on Pixel devices.
+            val isTaskSwitcher = rootPackage.contains("launcher") || rootPackage.contains("systemui")
+            val clicked = if (isTaskSwitcher) {
+                try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
+            } else false
             root.recycle()
             if (clicked) {
                 Toast.makeText(this, "Aplicațiile au fost trimise către split-screen.", Toast.LENGTH_SHORT).show()

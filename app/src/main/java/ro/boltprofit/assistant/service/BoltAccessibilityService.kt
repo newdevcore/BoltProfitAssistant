@@ -14,6 +14,8 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +42,42 @@ class BoltAccessibilityService : AccessibilityService() {
     private var pendingPlatform: String? = null
     private var pendingFareLei: Double = 0.0
     private var pendingNetLeiPerKm: Double = 0.0
+    private val appPairReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val secondaryPackage = intent?.getStringExtra(EXTRA_SECONDARY_PACKAGE) ?: return
+            mainHandler.postDelayed({
+                val splitActionAvailable = getSystemActions().any {
+                    it.id == GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+                }
+                if (!splitActionAvailable) {
+                    Toast.makeText(this@BoltAccessibilityService,
+                        "Android nu expune acțiunea de split-screen pe acest ecran. Deschide aplicațiile manual din Recents.",
+                        Toast.LENGTH_LONG).show()
+                    return@postDelayed
+                }
+                if (!performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+                    Toast.makeText(this@BoltAccessibilityService,
+                        "Android a refuzat activarea split-screen.",
+                        Toast.LENGTH_LONG).show()
+                    return@postDelayed
+                }
+                mainHandler.postDelayed({
+                    if (!selectTaskInRecents(secondaryPackage)) {
+                        // On some Android builds docking only opens Recents after a second action.
+                        performGlobalAction(GLOBAL_ACTION_RECENTS)
+                        mainHandler.postDelayed({
+                            if (!selectTaskInRecents(secondaryPackage)) {
+                                Toast.makeText(this@BoltAccessibilityService,
+                                    "Aplicația secundară nu a putut fi selectată automat din Recents. Alege-o manual.",
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        }, 900L)
+                    }
+                }, 1100L)
+            }, 250L)
+        }
+    }
+
     private val incidentScreenshotReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { captureIncidentScreenshot() }
     }
@@ -57,6 +95,12 @@ class BoltAccessibilityService : AccessibilityService() {
             this,
             incidentScreenshotReceiver,
             android.content.IntentFilter(ACTION_CAPTURE_INCIDENT_SCREENSHOT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            appPairReceiver,
+            IntentFilter(ACTION_START_APP_PAIR),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         Log.i(TAG, "Accessibility service connected; targets=$SUPPORTED_PACKAGES")
@@ -159,6 +203,51 @@ class BoltAccessibilityService : AccessibilityService() {
             (if (offer.durationMinutes != null) 1 else 0) +
             (if (offer.pickupAddress != null) 1 else 0) +
             (if (offer.destination != null) 1 else 0)
+
+    private fun selectTaskInRecents(packageName: String): Boolean {
+        val label = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0))
+                .toString().trim().lowercase(Locale.ROOT)
+        } catch (_: Exception) {
+            packageName.substringAfterLast('.').lowercase(Locale.ROOT)
+        }
+        val candidates = setOf(label, packageName.substringAfterLast('.').lowercase(Locale.ROOT))
+            .filter { it.length >= 3 }
+
+        for (window in windows) {
+            val root = try { window.root } catch (_: Exception) { null } ?: continue
+            val clicked = try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
+            root.recycle()
+            if (clicked) {
+                Toast.makeText(this, "Aplicațiile au fost trimise către split-screen.", Toast.LENGTH_SHORT).show()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun clickTaskNode(node: AccessibilityNodeInfo, candidates: List<String>): Boolean {
+        val visibleText = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .joinToString(" ").lowercase(Locale.ROOT)
+        if (candidates.any { visibleText.contains(it) }) {
+            var current: AccessibilityNodeInfo? = node
+            var depth = 0
+            while (current != null && depth < 6) {
+                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                val parent = current.parent
+                if (current !== node) current.recycle()
+                current = parent
+                depth++
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val clicked = clickTaskNode(child, candidates)
+            child.recycle()
+            if (clicked) return true
+        }
+        return false
+    }
 
     private fun platformForPackage(packageName: String): String? = when (packageName) {
         UBER_PACKAGE -> PLATFORM_UBER
@@ -407,6 +496,7 @@ class BoltAccessibilityService : AccessibilityService() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         if (::ocr.isInitialized) ocr.close()
         try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(appPairReceiver) } catch (_: Exception) { }
         worker.shutdown()
         super.onDestroy()
     }
@@ -419,6 +509,8 @@ class BoltAccessibilityService : AccessibilityService() {
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
         const val ACTION_CAPTURE_INCIDENT_SCREENSHOT = "ro.boltprofit.assistant.action.CAPTURE_INCIDENT_SCREENSHOT"
+        const val ACTION_START_APP_PAIR = "ro.boltprofit.assistant.action.START_APP_PAIR"
+        const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 400L
         private const val DUPLICATE_WINDOW_MS = 12000L

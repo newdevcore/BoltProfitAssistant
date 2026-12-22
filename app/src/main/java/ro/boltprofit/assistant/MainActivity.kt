@@ -147,11 +147,13 @@ class MainActivity : ComponentActivity() {
                 },
                 onMoveWidget = { id, delta ->
                     val oldIndex = widgetIds.indexOf(id)
-                    val newIndex = (oldIndex + delta).coerceIn(0, widgetIds.lastIndex)
-                    if (oldIndex >= 0 && newIndex != oldIndex) {
-                        val item = widgetIds.removeAt(oldIndex)
-                        widgetIds.add(newIndex, item)
-                        persistWidgetIds()
+                    if (oldIndex >= 0) {
+                        val newIndex = (oldIndex + delta).coerceIn(0, widgetIds.lastIndex)
+                        if (newIndex != oldIndex) {
+                            val item = widgetIds.removeAt(oldIndex)
+                            widgetIds.add(newIndex, item)
+                            persistWidgetIds()
+                        }
                     }
                 }
             )

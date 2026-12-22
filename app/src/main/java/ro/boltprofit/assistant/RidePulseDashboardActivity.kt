@@ -275,16 +275,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Bolt + Waze • split-screen") }
                         OutlinedButton(onClick = {
                             when (RidePulseIntents.launchTripleTiling(activity)) {
-                                RidePulseIntents.TripleTilingResult.LAUNCHED ->
-                                    activity.toast("Am trimis cele trei ferestre către Android. Aranjarea depinde de suportul freeform al sistemului și al aplicațiilor.")
-                                RidePulseIntents.TripleTilingResult.FREEFORM_DISABLED ->
-                                    activity.toast("Tiling-ul în 3 ferestre necesită Freeform windows activat în Opțiunile pentru dezvoltatori. Split-screen-ul Android standard acceptă doar 2 aplicații.")
+                                RidePulseIntents.TripleTilingResult.UNSUPPORTED_ON_STANDARD_ANDROID ->
+                                    activity.toast("Android standard pe Pixel 6 nu oferă trei ferestre simultane. Sunt disponibile doar două aplicații în split-screen.")
                                 RidePulseIntents.TripleTilingResult.APP_MISSING ->
                                     activity.toast("Instalează Uber Driver, Bolt Driver și Waze înainte de a folosi acest preset.")
                                 RidePulseIntents.TripleTilingResult.FAILED ->
-                                    activity.toast("Android sau una dintre aplicații a refuzat lansarea în ferestre redimensionabile.")
+                                    activity.toast("Freeform este activat, dar sistemul sau una dintre aplicații a refuzat ferestrele multiple.")
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Uber + Bolt sus • Waze jos (3 ferestre)") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("3 aplicații • mod experimental (Freeform)") }
                     }
                 }
 

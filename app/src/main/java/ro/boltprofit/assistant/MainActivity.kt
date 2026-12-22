@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
@@ -142,6 +144,15 @@ class MainActivity : ComponentActivity() {
                     appWidgetHost.deleteAppWidgetId(id)
                     widgetIds.remove(id)
                     persistWidgetIds()
+                },
+                onMoveWidget = { id, delta ->
+                    val oldIndex = widgetIds.indexOf(id)
+                    val newIndex = (oldIndex + delta).coerceIn(0, widgetIds.lastIndex)
+                    if (oldIndex >= 0 && newIndex != oldIndex) {
+                        val item = widgetIds.removeAt(oldIndex)
+                        widgetIds.add(newIndex, item)
+                        persistWidgetIds()
+                    }
                 }
             )
         }
@@ -167,7 +178,8 @@ private fun PixelLauncher(
     widgetHost: AppWidgetHost,
     widgetIds: List<Int>,
     onAddWidget: () -> Unit,
-    onRemoveWidget: (Int) -> Unit
+    onRemoveWidget: (Int) -> Unit,
+    onMoveWidget: (Int, Int) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -306,6 +318,8 @@ private fun PixelLauncher(
                                         modifier = Modifier.fillMaxWidth().height(widgetHeight.dp))
                                     if (editMode) {
                                         Row(Modifier.align(Alignment.TopEnd).background(Color(0xAA292631), RoundedCornerShape(20.dp))) {
+                                            IconButton(onClick = { onMoveWidget(id, -1) }) { Icon(Icons.Default.ArrowUpward, "Mută widgetul mai sus", tint = PixelText) }
+                                            IconButton(onClick = { onMoveWidget(id, 1) }) { Icon(Icons.Default.ArrowDownward, "Mută widgetul mai jos", tint = PixelText) }
                                             IconButton(onClick = {
                                                 val next = (widgetHeight - 40).coerceAtLeast(100)
                                                 widgetHeights = widgetHeights + (id to next)

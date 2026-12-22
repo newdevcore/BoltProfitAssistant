@@ -390,7 +390,7 @@ private fun PixelLauncher(
                         if (editMode) IconButton(onClick = { drawer = true }) { Icon(Icons.Default.Add, "Adaugă în dock", tint = PixelText) }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xE6F0EDF4)).clickable { drawer = true }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xE6F0EDF4)).clickable { launchGoogleSearch(context) }
                         .pointerInput(drawer) {
                             var totalDrag = 0f
                             detectVerticalDragGestures(
@@ -405,7 +405,7 @@ private fun PixelLauncher(
                         .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Search, null, tint = Color(0xFF49454F))
                         Spacer(Modifier.width(10.dp))
-                        Text("Caută aplicații", color = Color(0xFF49454F), fontSize = 15.sp)
+                        Text("Caută", color = Color(0xFF49454F), fontSize = 15.sp)
                         Spacer(Modifier.weight(1f))
                         Icon(Icons.Default.Apps, null, tint = Color(0xFF49454F))
                     }
@@ -610,4 +610,15 @@ private fun iconBitmap(drawable: Drawable): androidx.compose.ui.graphics.ImageBi
         }
     }
     return bitmap.asImageBitmap()
+}
+
+private fun launchGoogleSearch(context: Context) {
+    val google = context.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
+    if (google != null) {
+        google.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(google)
+    } else {
+        runCatching { context.startActivity(Intent(Intent.ACTION_WEB_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { android.widget.Toast.makeText(context, "Nu există o aplicație de căutare disponibilă.", android.widget.Toast.LENGTH_SHORT).show() }
+    }
 }

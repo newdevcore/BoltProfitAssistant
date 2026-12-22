@@ -214,7 +214,7 @@ for layout_name, span_x in (
         if layout_name == "default_workspace_4x5.xml":
             # Replace the stock clock widget so RidePulse is visible on the first home page.
             layout_text = re.sub(
-                r"\s*<appwidget\s+launcher:className=\"com\.android\.alarmclock\.AnalogAppWidgetProvider\".*?/>\\s*",
+                r"\s*<appwidget\s+launcher:className=\"com\.android\.alarmclock\.AnalogAppWidgetProvider\".*?/>\s*",
                 "\n",
                 layout_text,
                 flags=re.DOTALL,

@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ro.boltprofit.assistant.widget.RidePulseWidgetProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class RidePulsePhase { OFF_SHIFT, IDLE_MULTI_APP, PICKUP_EN_ROUTE, ON_TRIP_PAID, DEADHEAD_RETURN, PRIVACY_LOCKED }
 
@@ -26,14 +29,43 @@ object RidePulseState {
     private val mutable = MutableStateFlow(RidePulseSnapshot())
     val snapshot: StateFlow<RidePulseSnapshot> = mutable.asStateFlow()
     @Volatile private var appContext: Context? = null
+    @Volatile private var initialized = false
 
+    @Synchronized
     fun initialize(context: Context) {
+        if (initialized) return
         appContext = context.applicationContext
+        val prefs = context.getSharedPreferences("ridepulse_daily_stats", Context.MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+        val sameDay = prefs.getString("day", null) == today
+        val current = if (sameDay) {
+            mutable.value.copy(
+                paidKmToday = prefs.getString("paid_km", "0")?.toDoubleOrNull() ?: 0.0,
+                deadheadKmToday = prefs.getString("deadhead_km", "0")?.toDoubleOrNull() ?: 0.0,
+                grossEarningsLei = prefs.getString("gross_lei", "0")?.toDoubleOrNull() ?: 0.0,
+                fuelCostLei = prefs.getString("fuel_lei", "0")?.toDoubleOrNull() ?: 0.0
+            )
+        } else {
+            RidePulseSnapshot()
+        }
+        mutable.value = current
+        prefs.edit().putString("day", today).apply()
+        initialized = true
         refreshWidget()
     }
 
     private fun publish(next: RidePulseSnapshot) {
         mutable.value = next
+        appContext?.let { context ->
+            val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+            context.getSharedPreferences("ridepulse_daily_stats", Context.MODE_PRIVATE).edit()
+                .putString("day", today)
+                .putString("paid_km", next.paidKmToday.toString())
+                .putString("deadhead_km", next.deadheadKmToday.toString())
+                .putString("gross_lei", next.grossEarningsLei.toString())
+                .putString("fuel_lei", next.fuelCostLei.toString())
+                .apply()
+        }
         refreshWidget()
     }
 

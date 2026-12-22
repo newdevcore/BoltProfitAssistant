@@ -54,6 +54,7 @@ import ro.boltprofit.assistant.data.RideRecord
 import ro.boltprofit.assistant.incident.IncidentVaultManager
 import ro.boltprofit.assistant.launcher.RidePulseIntents
 import ro.boltprofit.assistant.radar.HotspotEngine
+import ro.boltprofit.assistant.radar.HotspotSample
 import ro.boltprofit.assistant.service.BoltAccessibilityService
 import ro.boltprofit.assistant.service.IncidentAudioService
 import ro.boltprofit.assistant.service.IncidentVideoService
@@ -348,7 +349,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         Text("Zonele folosesc randamentul estimat al ofertelor acceptate, nu încasări GPS reale.", style = MaterialTheme.typography.bodySmall)
                         val hotspots = remember(hotspotSamples) {
                             HotspotEngine.compute(hotspotSamples.map {
-                                HotspotEngine.HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm)
+                                HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm)
                             })
                         }
                         if (hotspots.isEmpty()) Text("Nu există încă suficiente eșantioane GPS din curse plătite. Sunt necesare cel puțin 3 observații în aceeași celulă orară.")

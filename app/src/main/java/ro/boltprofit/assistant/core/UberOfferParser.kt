@@ -13,6 +13,7 @@ object UberOfferParser {
     private val kmPattern = Regex("(\\d{1,3}(?:[,.]\\d{1,2})?)\\s*km\\b", RegexOption.IGNORE_CASE)
     private val minutePattern = Regex("(\\d{1,3})\\s*(?:min(?:ute)?|minutes?)\\b", RegexOption.IGNORE_CASE)
     private val destinationPattern = Regex("curs[aă]?\\s*:?\\s*\\d{1,3}\\s*min[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
+    private val offerContextPattern = Regex("\\b(accept[aă]?|ofert[aă]?|preluare|pickup|curs[aă]?|trip|minute|minutes|\\d+\\s*min)\\b", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): RideOffer? {
         val normalized = text
@@ -25,6 +26,7 @@ object UberOfferParser {
         }
         val fare = parseNumber(rawFare) ?: return null
         if (fare <= 0.0 || fare > 10000.0) return null
+        if (!offerContextPattern.containsMatchIn(normalized)) return null
 
         // Restrict extraction to the offer body after the price to avoid map labels above it.
         val card = normalized.substring(fareMatch.range.last + 1).take(1400)

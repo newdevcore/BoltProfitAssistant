@@ -467,7 +467,7 @@ class BoltAccessibilityService : AccessibilityService() {
         ).any(text::contains)
         val onlineActionVisible = listOf(
             "go offline", "become unavailable", "devino indisponibil",
-            "esti online", "you're online", "you are online", "online",
+            "esti online", "you're online", "you are online",
             "stop accepting", "nu mai accepta curse", "deconecteaza-te"
         ).any(text::contains)
 

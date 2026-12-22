@@ -60,6 +60,7 @@ base_manifest.write_text(base)
 # Add RidePulse services and the native home-screen widget to the launcher manifest overlay.
 manifest_path = launcher / "lawnchair" / "AndroidManifest.xml"
 manifest = manifest_path.read_text()
+manifest = re.sub(r'<manifest(?![^>]*xmlns:tools=)', '<manifest xmlns:tools="http://schemas.android.com/tools"', manifest, count=1)
 manifest = manifest.replace('android:icon="@mipmap/ic_launcher_home"', 'android:icon="@drawable/ic_ridepulse_launcher"')
 manifest = manifest.replace('android:scheme="lawnchair"', 'android:scheme="ridepulse"')
 permissions = """    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -142,10 +143,12 @@ components = """
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
             android:exported="false"
-            android:grantUriPermissions="true">
+            android:grantUriPermissions="true"
+            tools:replace="android:authorities">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
+                android:resource="@xml/file_paths"
+                tools:replace="android:resource" />
         </provider>
 """
 if "ro.boltprofit.assistant.widget.RidePulseWidgetProvider" not in manifest:

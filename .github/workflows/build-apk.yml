@@ -19,6 +19,8 @@ jobs:
           cache: 'gradle'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
       - name: Install Android 35

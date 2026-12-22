@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#E61B1B22">
+
+    <TextView
+        android:id="@+id/ridepulse_widget_open"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="RidePulse • Asistent șofer"
+        android:textColor="#FFFFFFFF"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:paddingBottom="6dp" />
+
+    <TextView
+        android:id="@+id/ridepulse_widget_phase"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="În afara programului"
+        android:textColor="#FFD5C5FF"
+        android:textSize="14sp"
+        android:paddingBottom="6dp" />
+
+    <TextView
+        android:id="@+id/ridepulse_widget_stats"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="0 km plătiți • 0 km în gol&#10;0,00 lei brut"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:paddingBottom="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/ridepulse_widget_uber"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:text="Uber" />
+        <Button
+            android:id="@+id/ridepulse_widget_bolt"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:text="Bolt" />
+        <Button
+            android:id="@+id/ridepulse_widget_waze"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:text="Waze" />
+    </LinearLayout>
+</LinearLayout>

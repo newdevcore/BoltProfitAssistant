@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface RideDao {
     @Insert suspend fun insert(record: RideRecord): Long
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotSample(sample: HotspotSampleEntity): Long
 
@@ -18,8 +19,8 @@ interface RideDao {
     @Query("SELECT * FROM rides ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<RideRecord>>
 
-    @Query("SELECT * FROM hotspot_samples WHERE timestamp >= :from ORDER BY timestamp DESC")
-    fun observeHotspotSamples(from: Long = System.currentTimeMillis() - 28L * 24L * 60L * 60L * 1000L): Flow<List<HotspotSampleEntity>>
+    @Query("SELECT * FROM hotspot_samples WHERE timestamp >= (CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 2419200000) ORDER BY timestamp DESC")
+    fun observeHotspotSamples(): Flow<List<HotspotSampleEntity>>
 
     @Query("SELECT COALESCE(SUM(netLei),0) FROM rides WHERE createdAt >= :from")
     fun netSince(from: Long): Flow<Double>

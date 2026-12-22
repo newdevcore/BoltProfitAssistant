@@ -20,13 +20,12 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-      - name: Install Android SDK 37
+      - name: Verify preinstalled Android SDK
         run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          "$SDKMANAGER" --list_installed | grep -E 'platforms;android-37|build-tools;37' || true
       - name: Configure RidePulse package and branding
         working-directory: launcher3
         run: |

@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -264,10 +265,10 @@ class RidePulseDashboardActivity : ComponentActivity() {
         androidx.compose.material3.Scaffold(
             containerColor = ink,
             bottomBar = {
-                androidx.compose.material3.NavigationBar(
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D1B25),
-                    contentColor = accent,
-                    tonalElevation = 0.dp
+                Surface(
+                    color = androidx.compose.ui.graphics.Color(0xFF1D1B25),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 12.dp
                 ) {
                     val destinations = listOf(
                         Triple("Acasă", androidx.compose.material.icons.Icons.Filled.Home, 0),
@@ -275,21 +276,39 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         Triple("Activitate", androidx.compose.material.icons.Icons.Filled.ShowChart, 2),
                         Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3)
                     )
-                    destinations.forEach { (label, icon, index) ->
-                        androidx.compose.material3.NavigationBarItem(
-                            selected = selectedPage == index,
-                            onClick = { selectedPage = index },
-                            icon = { androidx.compose.material3.Icon(icon, contentDescription = label) },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                            alwaysShowLabel = true,
-                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                selectedIconColor = ink,
-                                selectedTextColor = accent,
-                                indicatorColor = accent,
-                                unselectedIconColor = muted,
-                                unselectedTextColor = muted
-                            )
-                        )
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        destinations.forEach { (label, icon, index) ->
+                            val selected = selectedPage == index
+                            Column(
+                                modifier = Modifier.weight(1f)
+                                    .clickable { selectedPage = index }
+                                    .padding(vertical = 5.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Surface(
+                                    color = if (selected) accent else androidx.compose.ui.graphics.Color.Transparent,
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        icon,
+                                        contentDescription = label,
+                                        tint = if (selected) ink else muted,
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) accent else muted,
+                                    fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal
+                                )
+                            }
+                        }
                     }
                 }
             }

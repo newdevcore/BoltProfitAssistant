@@ -211,11 +211,19 @@ for layout_name, span_x in (
     layout_text = layout_file.read_text()
     provider_class = "ro.boltprofit.assistant.widget.RidePulseWidgetProvider"
     if provider_class not in layout_text:
-        widget_entry = f"""    <!-- RidePulse driver dashboard widget: added automatically on a fresh workspace. -->
+        if layout_name == "default_workspace_4x5.xml":
+            # Replace the stock clock widget so RidePulse is visible on the first home page.
+            layout_text = re.sub(
+                r"\\s*<appwidget\\s+launcher:className=\\\"com\\.android\\.alarmclock\\.AnalogAppWidgetProvider\\\".*?/>\\s*",
+                "\\n",
+                layout_text,
+                flags=re.DOTALL,
+            )
+        widget_entry = f"""    <!-- RidePulse driver dashboard widget: added automatically on the first home page. -->
     <appwidget
         launcher:packageName="ro.boltprofit.assistant"
         launcher:className="{provider_class}"
-        launcher:screen="1"
+        launcher:screen="0"
         launcher:x="0"
         launcher:y="0"
         launcher:spanX="{span_x}"

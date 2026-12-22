@@ -507,7 +507,28 @@ private fun PixelLauncher(
             AlertDialog(
                 onDismissRequest = { selected = null },
                 title = { Text(app.label) },
-                text = { Text("Alege ce vrei să faci cu pictograma.") },
+                text = {
+                    Column {
+                        Text("Mută aplicația pe alt ecran sau în dock.")
+                        pages.indices.filter { it != pager.currentPage }.forEach { targetPage ->
+                            TextButton(onClick = {
+                                val updated = pages.map { it.toMutableList() }.toMutableList()
+                                val current = pager.currentPage
+                                updated[current].remove(app.packageName)
+                                updated[targetPage].add(app.packageName)
+                                savePages(updated)
+                                selected = null
+                            }) { Text("Mută pe pagina ${targetPage + 1}") }
+                        }
+                        if (dock.size < 5 && app.packageName !in dock) {
+                            TextButton(onClick = {
+                                savePages(pages.mapIndexed { i, list -> if (i == pager.currentPage) list.filterNot { it == app.packageName } else list })
+                                saveDock(dock + app.packageName)
+                                selected = null
+                            }) { Text("Mută în dock") }
+                        }
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         val page = pager.currentPage

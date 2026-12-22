@@ -1,0 +1,4 @@
+[submodule "launcher3"]
+	path = launcher3
+	url = https://github.com/LawnchairLauncher/lawnchair.git
+	branch = 16-dev

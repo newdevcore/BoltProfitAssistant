@@ -242,7 +242,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
     private fun loadQuickMessages(): List<String> {
         val raw = getSharedPreferences("ridepulse_quick_messages", MODE_PRIVATE)
             .getString("messages", null)
-        return raw?.split("\\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
+        return raw?.replace("\\\\n", "\\n")?.split("\\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?: listOf(
                 "Bună ziua! Ajung la punctul de preluare în câteva minute.",
                 "Sunt la punctul de preluare. Vă rog să verificați locația.",
@@ -402,26 +402,62 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                 Spacer(Modifier.height(0.dp))
                                 Text("  Pornește monitorizarea GPS")
                             }
-                            PageSectionTitle("Mesaje rapide", "Atinge un mesaj pentru a-l copia și trimite pasagerului.")
-                            quickMessages.forEach { message ->
-                                Card(
-                                    onClick = { activity.copyQuickReply(message) },
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF302B3D)),
-                                    modifier = Modifier.fillMaxWidth(0.92f)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("Mesaje rapide", color = white, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                    Text("Răspunsuri pregătite pentru pasageri", color = muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Surface(
+                                    onClick = { selectedPage = 3; showQuickMessageManager = true },
+                                    color = androidx.compose.ui.graphics.Color(0xFF302B3D),
+                                    shape = androidx.compose.foundation.shape.CircleShape
                                 ) {
-                                    Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(color = accent, shape = androidx.compose.foundation.shape.CircleShape) {
-                                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Chat, null, tint = ink, modifier = Modifier.padding(8.dp))
-                                        }
-                                        Text(message, modifier = Modifier.weight(1f), color = white, style = MaterialTheme.typography.bodyMedium)
-                                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ContentCopy, null, tint = muted)
-                                    }
+                                    androidx.compose.material3.Icon(
+                                        androidx.compose.material.icons.Icons.Filled.Edit,
+                                        contentDescription = "Editează mesajele",
+                                        tint = accent,
+                                        modifier = Modifier.padding(11.dp)
+                                    )
                                 }
                             }
-                            OutlinedButton(onClick = { selectedPage = 3; showQuickMessageManager = true }, modifier = Modifier.fillMaxWidth()) {
-                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Edit, null)
-                                Text("  Editează mesajele")
+                            if (quickMessages.isEmpty()) {
+                                InfoCard("Niciun mesaj salvat", "Adaugă răspunsuri din Setări pentru a le avea la îndemână în timpul turei.")
+                            } else {
+                                quickMessages.forEachIndexed { index, message ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        Card(
+                                            onClick = { activity.copyQuickReply(message) },
+                                            modifier = Modifier.fillMaxWidth(0.91f),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                                                topStart = 20.dp,
+                                                topEnd = 20.dp,
+                                                bottomStart = 20.dp,
+                                                bottomEnd = 5.dp
+                                            ),
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp,
+                                                androidx.compose.ui.graphics.Color(0xFF65548B)
+                                            ),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = androidx.compose.ui.graphics.Color(0xFF302943)
+                                            )
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(start = 15.dp, top = 12.dp, end = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                                Text(message, color = white, style = MaterialTheme.typography.bodyMedium)
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("MESAJ PREGĂTIT", color = androidx.compose.ui.graphics.Color(0xFFBDA9F5), style = MaterialTheme.typography.labelSmall, letterSpacing = 0.7.sp)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    androidx.compose.material3.Icon(
+                                                        androidx.compose.material.icons.Icons.Filled.ContentCopy,
+                                                        contentDescription = "Copiază mesajul",
+                                                        tint = androidx.compose.ui.graphics.Color(0xFFBDA9F5),
+                                                        modifier = Modifier.height(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Button(onClick = { showIncidentTools = true }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Security, null)

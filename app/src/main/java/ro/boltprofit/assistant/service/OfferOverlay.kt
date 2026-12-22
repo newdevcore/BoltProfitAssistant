@@ -112,6 +112,17 @@ object OfferOverlay {
             }
             card.addView(perKm)
 
+            if (offer.totalDurationMinutes > 0) {
+                val hourly = TextView(appContext).apply {
+                    text = String.format(Locale("ro", "RO"), "%.2f lei/oră net estimat", analysis.netLeiPerHour)
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, dp(appContext, 3), 0, 0)
+                }
+                card.addView(hourly)
+            }
+
             val divider = View(appContext).apply { setBackgroundColor(Color.argb(70, 255, 255, 255)) }
             val dividerParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(appContext, 1)).apply {
                 topMargin = dp(appContext, 10); bottomMargin = dp(appContext, 9)
@@ -121,8 +132,10 @@ object OfferOverlay {
             val distance = TextView(appContext).apply {
                 text = String.format(
                     Locale("ro", "RO"),
-                    "Preluare  %.1f km     Cursă  %.1f km\nTotal  %.1f km",
-                    offer.pickupKm ?: 0.0, offer.tripKm ?: 0.0, analysis.totalKm
+                    "Preluare  %.1f km • %d min\nCursă  %.1f km • %d min\nTotal  %.1f km • %d min",
+                    offer.pickupKm ?: 0.0, offer.pickupDurationMinutes ?: 0,
+                    offer.tripKm ?: 0.0, offer.durationMinutes ?: 0,
+                    analysis.totalKm, offer.totalDurationMinutes
                 )
                 setTextColor(Color.WHITE)
                 textSize = 14f

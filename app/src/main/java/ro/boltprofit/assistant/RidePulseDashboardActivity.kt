@@ -172,7 +172,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
     private fun enablePrivacyMode() {
         RidePulseState.setPhase(RidePulsePhase.PRIVACY_LOCKED)
         OfferOverlay.hide(this)
-        toast("Mod confidențial activ. Notificările terțe nu sunt ascunse automat de Android.")
+        startService(Intent(this, LocationTelemetryService::class.java).setAction(LocationTelemetryService.ACTION_STOP))
+        toast("Mod confidențial activ. GPS-ul și overlay-ul au fost oprite; notificările terțe nu sunt ascunse automat de Android.")
     }
 
     private fun copyQuickReply(message: String) {

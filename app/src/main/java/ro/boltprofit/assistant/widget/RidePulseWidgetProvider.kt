@@ -42,7 +42,7 @@ class RidePulseWidgetProvider : AppWidgetProvider() {
                 R.id.ridepulse_widget_stats,
                 String.format(
                     Locale("ro", "RO"),
-                    "%.1f km plătiți  •  %.1f km în gol\n%.2f lei brut",
+                    "%.1f km plătiți  •  %.1f km în gol\n%.2f lei acceptate  •  %.2f lei combustibil",
                     state.paidKmToday,
                     state.deadheadKmToday,
                     state.grossEarningsLei

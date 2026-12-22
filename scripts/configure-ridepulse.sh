@@ -16,10 +16,10 @@ build = build_file.read_text()
 # Central there (dependencyResolutionManagement repositories do not apply here).
 settings_file = launcher / "settings.gradle"
 settings = settings_file.read_text()
-plugin_block = re.search(r'pluginManagement\\s*\\{\\s*repositories\\s*\\{', settings)
-if plugin_block and "mavenCentral()" not in settings[plugin_block.start():settings.find("\\n}", plugin_block.start())]:
+plugin_block = re.search(r'pluginManagement\s*\{\s*repositories\s*\{', settings)
+if plugin_block and "mavenCentral()" not in settings[plugin_block.start():settings.find("\n}", plugin_block.start())]:
     insert_at = plugin_block.end()
-    settings = settings[:insert_at] + "\\n        mavenCentral()" + settings[insert_at:]
+    settings = settings[:insert_at] + "\n        mavenCentral()" + settings[insert_at:]
     settings_file.write_text(settings)
 
 replacements = {

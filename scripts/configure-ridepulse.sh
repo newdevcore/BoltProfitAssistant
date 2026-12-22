@@ -27,7 +27,7 @@ license_additions = """    allowUrl("https://developer.android.com/studio/terms.
 if "developers.google.com/ml-kit/terms" not in build:
     if license_marker not in build:
         raise SystemExit("Could not locate Licensee configuration")
-    build = build.replace(license_marker, license_marker + "\\n" + license_additions, 1)
+    build = build.replace(license_marker, license_marker + "\n" + license_additions, 1)
 
 source_marker = "kotlin.directories.addAll('src', 'src_plugins', 'compose/facade/core', 'compose/facade/enabled', 'compose/features')"
 source_additions = """kotlin.directories.addAll('../app/src/main/java')

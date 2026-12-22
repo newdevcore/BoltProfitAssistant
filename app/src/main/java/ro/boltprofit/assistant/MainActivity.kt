@@ -23,6 +23,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -181,6 +182,7 @@ private fun PixelLauncher(
     var search by remember { mutableStateOf("") }
     var clock by remember { mutableStateOf(Date()) }
     var selected by remember { mutableStateOf<LauncherApp?>(null) }
+    var selectedDockPackage by remember { mutableStateOf<String?>(null) }
     var widgetHeights by remember {
         mutableStateOf(prefs.getString(KEY_WIDGET_HEIGHTS, "").orEmpty().split(",").mapNotNull { item ->
             val parts = item.split(":")
@@ -347,6 +349,10 @@ private fun PixelLauncher(
                         }
                         if (editMode) {
                             IconButton(onClick = { savePages(pages + listOf(emptyList())) }) { Icon(Icons.Default.Add, "Adaugă pagină", tint = PixelText) }
+                            if (pages.size > 1) IconButton(onClick = {
+                                val index = pager.currentPage
+                                savePages(pages.filterIndexed { i, _ -> i != index })
+                            }) { Icon(Icons.Default.Remove, "Șterge pagina", tint = PixelText) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -355,7 +361,7 @@ private fun PixelLauncher(
                         dock.forEach { pkg ->
                             val app = appByPackage[pkg]
                             if (app != null) {
-                                Column(Modifier.weight(1f).clickable { launchApp(context, pkg) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(Modifier.weight(1f).combinedClickable(onClick = { launchApp(context, pkg) }, onLongClick = { selectedDockPackage = pkg }).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(42.dp))
                                 }
                             }
@@ -364,6 +370,17 @@ private fun PixelLauncher(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xE6F0EDF4)).clickable { drawer = true }
+                        .pointerInput(drawer) {
+                            var totalDrag = 0f
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { change, amount ->
+                                    totalDrag += amount
+                                    if (totalDrag < -55f) { drawer = true; totalDrag = 0f; change.consume() }
+                                },
+                                onDragEnd = { totalDrag = 0f },
+                                onDragCancel = { totalDrag = 0f }
+                            )
+                        }
                         .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Search, null, tint = Color(0xFF49454F))
                         Spacer(Modifier.width(10.dp))
@@ -447,6 +464,20 @@ private fun PixelLauncher(
                         selected = null
                     }) { Icon(Icons.Default.Info, null); Text("Detalii aplicație") }
                 }
+            )
+        }
+        selectedDockPackage?.let { pkg ->
+            val app = appByPackage[pkg]
+            AlertDialog(
+                onDismissRequest = { selectedDockPackage = null },
+                title = { Text(app?.label ?: "Aplicație") },
+                text = { Text("Elimini această aplicație din dock? Aplicația nu va fi dezinstalată.") },
+                confirmButton = {
+                    TextButton(onClick = { saveDock(dock.filterNot { it == pkg }); selectedDockPackage = null }) {
+                        Icon(Icons.Default.Remove, null); Text("Elimină din dock")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { selectedDockPackage = null }) { Text("Anulează") } }
             )
         }
         if (wallpaperDialog) {

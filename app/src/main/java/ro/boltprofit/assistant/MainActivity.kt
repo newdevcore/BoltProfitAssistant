@@ -86,6 +86,8 @@ private const val PREFS = "ridepulse_launcher"
 private const val KEY_PAGES = "home_pages"
 private const val KEY_DOCK = "dock_packages"
 private const val KEY_COLUMNS = "grid_columns"
+private const val KEY_ICON_SIZE = "icon_size"
+private const val KEY_SHOW_LABELS = "show_labels"
 private const val KEY_WIDGETS = "widget_ids"
 private const val KEY_WIDGET_HEIGHTS = "widget_heights"
 private val PixelText = Color(0xFFF4F1F8)
@@ -196,6 +198,8 @@ private fun PixelLauncher(
             ?: listOf("com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.apps.maps", "com.google.android.chrome"))
     }
     var columns by remember { mutableIntStateOf(prefs.getInt(KEY_COLUMNS, 4).coerceIn(3, 6)) }
+    var iconSizeDp by remember { mutableIntStateOf(prefs.getInt(KEY_ICON_SIZE, 52).coerceIn(40, 72)) }
+    var showLabels by remember { mutableStateOf(prefs.getBoolean(KEY_SHOW_LABELS, true)) }
     var drawer by remember { mutableStateOf(false) }
     var editMode by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -252,6 +256,8 @@ private fun PixelLauncher(
                 put("pages", JSONArray().apply { pages.forEach { put(JSONArray(it)) } })
                 put("dock", JSONArray(dock))
                 put("columns", columns)
+                put("iconSizeDp", iconSizeDp)
+                put("showLabels", showLabels)
             }
             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json.toString(2)) }
         }.onFailure { android.widget.Toast.makeText(context, "Exportul nu a reușit.", android.widget.Toast.LENGTH_LONG).show() }
@@ -269,7 +275,9 @@ private fun PixelLauncher(
             val importedDock = root.optJSONArray("dock")
             if (importedDock != null) saveDock((0 until importedDock.length()).map { importedDock.getString(it) })
             columns = root.optInt("columns", columns).coerceIn(3, 6)
-            prefs.edit().putInt(KEY_COLUMNS, columns).apply()
+            iconSizeDp = root.optInt("iconSizeDp", iconSizeDp).coerceIn(40, 72)
+            showLabels = root.optBoolean("showLabels", showLabels)
+            prefs.edit().putInt(KEY_COLUMNS, columns).putInt(KEY_ICON_SIZE, iconSizeDp).putBoolean(KEY_SHOW_LABELS, showLabels).apply()
             android.widget.Toast.makeText(context, "Configurația launcherului a fost restaurată.", android.widget.Toast.LENGTH_SHORT).show()
         }.onFailure { android.widget.Toast.makeText(context, "Backup invalid sau incompatibil.", android.widget.Toast.LENGTH_LONG).show() }
     }
@@ -401,9 +409,11 @@ private fun PixelLauncher(
                                         .padding(vertical = 3.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(52.dp))
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(app.label, color = PixelText, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
+                                    Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(iconSizeDp.dp))
+                                    if (showLabels) {
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(app.label, color = PixelText, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
+                                    }
                                     if (editMode) {
                                         TextButton(onClick = { selected = app }, contentPadding = PaddingValues(0.dp)) {
                                             Icon(Icons.Default.MoreVert, "Opțiuni", tint = PixelText, modifier = Modifier.size(16.dp))
@@ -471,6 +481,23 @@ private fun PixelLauncher(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             TextButton(onClick = { backupExporter.launch("ridepulse-launcher-backup.json") }) { Text("Exportă layout") }
                             TextButton(onClick = { backupImporter.launch(arrayOf("application/json")) }) { Text("Importă layout") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Pictograme", color = PixelMuted, fontSize = 12.sp)
+                            IconButton(onClick = { iconSizeDp = (iconSizeDp - 4).coerceAtLeast(40); prefs.edit().putInt(KEY_ICON_SIZE, iconSizeDp).apply() }) {
+                                Icon(Icons.Default.Remove, "Micșorează pictogramele", tint = PixelText)
+                            }
+                            Text("$iconSizeDp dp", color = PixelText, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { iconSizeDp = (iconSizeDp + 4).coerceAtMost(72); prefs.edit().putInt(KEY_ICON_SIZE, iconSizeDp).apply() }) {
+                                Icon(Icons.Default.Add, "Mărește pictogramele", tint = PixelText)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Etichete aplicații", color = PixelMuted, fontSize = 12.sp)
+                            Switch(checked = showLabels, onCheckedChange = {
+                                showLabels = it
+                                prefs.edit().putBoolean(KEY_SHOW_LABELS, it).apply()
+                            })
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                             Text("Coloane", color = PixelMuted, fontSize = 12.sp)

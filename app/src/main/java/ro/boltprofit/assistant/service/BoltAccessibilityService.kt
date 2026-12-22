@@ -120,15 +120,16 @@ class BoltAccessibilityService : AccessibilityService() {
             eventWindowRoot?.recycle()
             rootInActiveWindow
         }
-        val matchingDriverWindow = activeRoot?.packageName?.toString() == eventPackage
+        val eventSource = event.source
+        val matchingDriverWindow = activeRoot?.packageName?.toString() == eventPackage ||
+            eventSource?.packageName?.toString() == eventPackage
 
         val eventText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
-            val source = event.source
-            if (source != null) {
-                collectText(source, this)
-                source.recycle()
+            if (eventSource != null) {
+                collectText(eventSource, this)
+                eventSource.recycle()
             }
         }
         val windowText = StringBuilder()

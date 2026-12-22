@@ -48,9 +48,11 @@ if 'android:roundIcon=' not in base:
     base = base.replace('android:icon="@drawable/ic_ridepulse_launcher"', 'android:icon="@drawable/ic_ridepulse_launcher"\n        android:roundIcon="@drawable/ic_ridepulse_launcher"')
 base_manifest.write_text(base)
 
-# Add RidePulse services and the native home-screen widget to Lawnchair's manifest overlay.
+# Add RidePulse services and the native home-screen widget to the launcher manifest overlay.
 manifest_path = launcher / "lawnchair" / "AndroidManifest.xml"
 manifest = manifest_path.read_text()
+manifest = manifest.replace('android:icon="@mipmap/ic_launcher_home"', 'android:icon="@drawable/ic_ridepulse_launcher"')
+manifest = manifest.replace('android:scheme="lawnchair"', 'android:scheme="ridepulse"')
 permissions = """    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

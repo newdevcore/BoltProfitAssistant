@@ -135,7 +135,7 @@ class BoltAccessibilityService : AccessibilityService() {
         if (matchingDriverWindow) collectText(activeRoot, windowText)
         activeRoot?.recycle()
 
-        val combinedText = "$eventText\\n$windowText"
+        val combinedText = "$eventText\n$windowText"
         updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
 

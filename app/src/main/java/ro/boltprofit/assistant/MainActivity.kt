@@ -233,7 +233,7 @@ private fun PixelLauncher(
         if (uri != null) runCatching {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 WallpaperManager.getInstance(context).setStream(stream, null, true,
-                        WallpaperManager.FLAG_SYSTEM or if (applyToLockScreen) WallpaperManager.FLAG_LOCK else 0)
+                        WallpaperManager.FLAG_SYSTEM or (if (applyToLockScreen) WallpaperManager.FLAG_LOCK else 0))
             }
         }.onFailure { android.widget.Toast.makeText(context, "Nu am putut seta wallpaperul.", android.widget.Toast.LENGTH_LONG).show() }
     }

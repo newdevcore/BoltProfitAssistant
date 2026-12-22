@@ -31,6 +31,14 @@ object IncidentVaultManager {
         }
     }
 
+    fun latestIncidentDirectory(context: Context): File? {
+        activeIncidentDirectory?.takeIf { it.exists() }?.let { return it }
+        val root = File(context.filesDir, "incidents")
+        return root.walkTopDown()
+            .filter { it.isDirectory && it.listFiles()?.any(File::isFile) == true }
+            .maxByOrNull { it.lastModified() }
+    }
+
     fun saveMetadata(context: Context, location: Location?, phase: String, provider: String?): File {
         val dir = createIncidentDirectory(context)
         val metadata = JSONObject().apply {

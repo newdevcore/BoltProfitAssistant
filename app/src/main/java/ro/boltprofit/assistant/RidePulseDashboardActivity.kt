@@ -70,6 +70,9 @@ class RidePulseDashboardActivity : ComponentActivity() {
             startLocationService()
         }
     }
+    private val requestAudioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startAudioService() else toast("Permisiunea pentru microfon a fost refuzată.")
+    }
     private val screenCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val service = Intent(this, IncidentVideoService::class.java).apply {
@@ -128,10 +131,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
 
     private fun startAudio() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            ContextCompat.startForegroundService(this, Intent(this, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_START))
+            startAudioService()
         } else {
-            requestPermissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    private fun startAudioService() {
+        ContextCompat.startForegroundService(this, Intent(this, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_START))
     }
 
     private fun startScreenCapture() {

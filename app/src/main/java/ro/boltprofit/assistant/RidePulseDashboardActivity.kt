@@ -312,6 +312,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Zone și recomandări", style = MaterialTheme.typography.titleLarge)
+                        Text("Zonele folosesc randamentul estimat al ofertelor acceptate, nu încasări GPS reale.", style = MaterialTheme.typography.bodySmall)
                         val hotspots = remember(hotspotSamples) {
                             HotspotEngine.compute(hotspotSamples.map {
                                 HotspotEngine.HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm)
@@ -359,6 +360,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
         var rentWeekly by remember { mutableStateOf(prefs.getString("rent_weekly", "0") ?: "0") }
         var rentMonthly by remember { mutableStateOf(prefs.getString("rent_monthly", "0") ?: "0") }
         var fleet by remember { mutableStateOf(prefs.getString("fleet_commission_weekly", "0") ?: "0") }
+        var employment by remember { mutableStateOf(prefs.getString("employment_weekly", "0") ?: "0") }
         AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text("Costuri și praguri") },
@@ -374,6 +376,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                     CostField("Chirie săptămânală (lei)", rentWeekly) { rentWeekly = it }
                     CostField("Chirie lunară (lei)", rentMonthly) { rentMonthly = it }
                     CostField("Comision flotă / săptămână (lei)", fleet) { fleet = it }
+                    CostField("Contract / săptămână (lei)", employment) { employment = it }
                 }
             },
             confirmButton = {
@@ -389,6 +392,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         .putString("rent_weekly", rentWeekly)
                         .putString("rent_monthly", rentMonthly)
                         .putString("fleet_commission_weekly", fleet)
+                        .putString("employment_weekly", employment)
                         .apply()
                     onDismiss()
                 }) { Text("Salvează") }

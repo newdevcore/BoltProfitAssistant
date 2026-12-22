@@ -7,7 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import ro.boltprofit.assistant.R
+import com.android.launcher3.R
 import ro.boltprofit.assistant.RidePulseDashboardActivity
 import ro.boltprofit.assistant.launcher.RidePulseIntents
 import ro.boltprofit.assistant.state.RidePulseState

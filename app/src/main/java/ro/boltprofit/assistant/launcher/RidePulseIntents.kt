@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.view.accessibility.AccessibilityManager
 
 object RidePulseIntents {
     const val UBER = "com.ubercab.driver"
@@ -54,14 +51,7 @@ object RidePulseIntents {
             secondary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
             activity.startActivity(secondary)
-            Handler(Looper.getMainLooper()).postDelayed({
-                try {
-                    activity.startActivity(primary)
-                } catch (_: Exception) {
-                    // The system may deny adjacent launch on OEM builds; the first app
-                    // remains open and Android keeps control of the multi-window decision.
-                }
-            }, 500L)
+            activity.startActivity(primary)
             true
         } catch (_: Exception) {
             false

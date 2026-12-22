@@ -180,6 +180,7 @@ private fun RideAppButton(name: String, pkg: String, context: Context, modifier:
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AppIcon(app: LauncherApp, context: Context) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = { launchPackage(context, app.packageName) }, onLongClick = {

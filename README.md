@@ -1,26 +1,47 @@
 # RidePulse Launcher
 
-Android launcher for rideshare drivers (Uber/Bolt), built with Kotlin and Jetpack Compose.
+RidePulse is migrating from a custom Compose prototype to a real Launcher3-based Android home app.
 
-## Current repository modules
-- Existing local offer recognition and profitability calculation for Uber/Bolt, with offer history in Room.
-- Android HOME launcher intent and RidePulse dashboard.
+## Launcher foundation
+
+The new launcher source is pinned in the `launcher3` Git submodule:
+- Upstream: [Lawnchair Launcher](https://github.com/LawnchairLauncher/lawnchair)
+- Branch: `16-dev`
+- Base: Android Open Source Project Launcher3 (Android 16)
+- Official AOSP source: https://android.googlesource.com/platform/packages/apps/Launcher3
+
+Lawnchair is an open-source Launcher3 derivative that ports Pixel Launcher-style behavior and adds customization. It is not Google's proprietary Pixel Launcher source. Its existing launcher architecture replaces the hand-built Compose home screen as the target foundation.
+
+## Open in Android Studio
+
+Initialize the pinned source tree:
+
+```bash
+git clone --recurse-submodules https://github.com/newdevcore/BoltProfitAssistant.git
+cd BoltProfitAssistant
+git submodule update --init --recursive
+```
+
+Open the `launcher3` directory as the Android Studio project. The upstream project currently targets Android 16 / API 37 and uses JDK 21.
+
+The GitHub Actions workflow builds the `Lawnchair + Quickstep + GitHub + Debug` variant, applies RidePulse package branding, and uploads the APK artifact.
+
+## RidePulse driver-assistant modules
+
+The existing `app` module contains the earlier RidePulse implementation and service prototypes:
+- Uber/Bolt offer recognition and local offer profitability calculations.
 - Assisted multi-app reminder after recognized trip acceptance (manual Offline action in the provider app).
-- Local hotspot aggregation engine (only emits insights with at least three stored samples in a rolling 28-day window).
-- Foreground GPS telemetry service for paid vs deadhead distance, gated by Android location permission.
+- Local hotspot aggregation engine.
+- Foreground GPS telemetry service for paid vs deadhead distance.
 - Local incident metadata vault and explicitly user-started, visible audio recording service.
-- Android notification listener declaration; it does not suppress notifications. The app directs the user to system Do Not Disturb settings instead.
+- Android notification listener declaration; it does not suppress notifications.
 
-## Important implementation limits
-- Android does not expose a supported public API to force a driver app offline. RidePulse opens the other app and displays an assisted reminder; it does not auto-tap third-party UI.
-- Split-screen is OEM/launcher dependent. The UI reports failure where the OS refuses adjacent launches.
-- OCR reads what is visible through Android accessibility/screenshot APIs and ML Kit. Layout changes or incomplete cards may produce no result; incomplete values must never be treated as real fares or distances.
-- GPS categorization depends on an accurate phase signal. Current trip-state integration is a first pass; verify real Uber/Bolt trip-start/end states on each app version before relying on paid/deadhead totals.
-- Incident audio is visible and user-started. Covert capture and hidden rolling microphone buffers are not implemented. Camera recording and automatic screen capture are not implemented.
-- Android notification-listener access does not permit an app to silently hide all third-party notifications. Use Android DND policy/settings.
-- Quick replies copy a prepared message; RidePulse does not send a message automatically.
-- The hotspot engine currently provides a local aggregation primitive. Durable storage of trip GPS samples and a hotspot screen are not wired into the existing Room schema yet.
-- Fuel settings and calculations are estimates. Configure true fuel/electricity usage and prices; no example values should be treated as real vehicle data.
+These RidePulse-specific components still need to be migrated into the Launcher3 application and exposed through launcher-native surfaces (for example, a RidePulse widget/shortcut and settings). The launcher foundation build is separate from that integration work.
 
-## Building
-Run ./gradlew testDebugUnitTest assembleDebug. GitHub Actions builds and uploads the debug APK as an artifact.
+## Platform limits
+
+- Android does not expose a supported public API to force a driver app offline. RidePulse can open the other app and display an assisted reminder; it cannot auto-tap third-party UI.
+- Full Pixel Quickstep/Recents integration requires privileged/system-level access on many devices. A normal third-party HOME app cannot reproduce every privileged Pixel Launcher behavior.
+- GPS categorization depends on accurate trip phase signals. Verify Uber/Bolt trip-start/end states before relying on paid/deadhead totals.
+- Incident audio remains visible and user-started. Covert capture and hidden rolling microphone buffers are not implemented.
+- Android notification-listener access does not permit silently hiding all third-party notifications.

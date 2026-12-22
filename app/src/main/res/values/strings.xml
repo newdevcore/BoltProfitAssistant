@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Detectează contextual ecranele Uber și Bolt pentru a afișa asistență de comutare. Nu efectuează automat acceptări sau refuzuri.</string>
+</resources>

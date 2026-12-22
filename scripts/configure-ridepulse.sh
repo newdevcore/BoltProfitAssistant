@@ -149,7 +149,7 @@ if config_file.exists():
     config_text = config_file.read_text()
     config_text = re.sub(
         r'(<string name="config_default_live_information_endpoint"[^>]*>).*?(</string>)',
-        r'\\1\\2',
+        r'\1\2',
         config_text,
         flags=re.DOTALL,
     )

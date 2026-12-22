@@ -11,10 +11,24 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 object IncidentVaultManager {
+    @Volatile private var activeIncidentDirectory: File? = null
+    @Volatile private var lastEvidenceAt: Long = 0L
+
+    @Synchronized
     fun createIncidentDirectory(context: Context): File {
-        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val time = SimpleDateFormat("HH-mm-ss", Locale.US).format(Date())
-        return File(context.filesDir, "incidents/$day/$time").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        val current = activeIncidentDirectory
+        if (current != null && current.exists() && now - lastEvidenceAt < 30L * 60L * 1000L) {
+            lastEvidenceAt = now
+            return current
+        }
+        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        val time = SimpleDateFormat("HH-mm-ss", Locale.US).format(Date(now))
+        return File(context.filesDir, "incidents/$day/$time").apply {
+            mkdirs()
+            activeIncidentDirectory = this
+            lastEvidenceAt = now
+        }
     }
 
     fun saveMetadata(context: Context, location: Location?, phase: String, provider: String?): File {

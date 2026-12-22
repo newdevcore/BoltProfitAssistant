@@ -276,19 +276,20 @@ private fun PixelLauncher(
                                         .zIndex(if (dragOffset != Offset.Zero) 2f else 0f)
                                         .graphicsLayer { translationX = dragOffset.x; translationY = dragOffset.y }
                                         .onGloballyPositioned { bounds[app.packageName] = it.boundsInRoot() }
-                                        .pointerInput(app.packageName, editMode, page) {
+                                        .pointerInput(app.packageName, page) {
+                                            var lastSwapTarget: String? = null
                                             detectDragGesturesAfterLongPress(
-                                                onDragStart = { editMode = true; dragOffset = Offset.Zero },
-                                                onDragEnd = { dragOffset = Offset.Zero },
-                                                onDragCancel = { dragOffset = Offset.Zero },
+                                                onDragStart = { editMode = true; dragOffset = Offset.Zero; lastSwapTarget = null },
+                                                onDragEnd = { dragOffset = Offset.Zero; lastSwapTarget = null },
+                                                onDragCancel = { dragOffset = Offset.Zero; lastSwapTarget = null },
                                                 onDrag = { change, amount ->
                                                     change.consume()
                                                     dragOffset += amount
                                                     val center = bounds[app.packageName]?.center?.plus(dragOffset)
                                                     val target = center?.let { point -> bounds.entries.firstOrNull { it.key != app.packageName && it.value.contains(point) }?.key }
-                                                    if (target != null) {
+                                                    if (target != null && target != lastSwapTarget) {
                                                         moveApp(app.packageName, target, page)
-                                                        dragOffset = Offset.Zero
+                                                        lastSwapTarget = target
                                                     }
                                                 }
                                             )

@@ -17,9 +17,9 @@ object UberOfferParser {
 
     fun parse(text: String): RideOffer? {
         val normalized = text
-            .replace('\\u00a0', ' ')
-            .replace('\\u202f', ' ')
-            .replace('\\r', '\\n')
+            .replace('\u00a0', ' ')
+            .replace('\u202f', ' ')
+            .replace('\r', '\n')
         val fareMatch = moneyPattern.find(normalized) ?: return null
         val rawFare = fareMatch.groupValues.getOrNull(1).orEmpty().ifBlank {
             fareMatch.groupValues.getOrNull(2).orEmpty()

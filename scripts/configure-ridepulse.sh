@@ -11,6 +11,17 @@ app = root / "app"
 build_file = launcher / "build.gradle"
 build = build_file.read_text()
 
+# KSP's plugin marker is published to Maven Central. The upstream pluginManagement
+# repositories only include Google and the Plugin Portal, so explicitly add Maven
+# Central there (dependencyResolutionManagement repositories do not apply here).
+settings_file = launcher / "settings.gradle"
+settings = settings_file.read_text()
+plugin_block = re.search(r'pluginManagement\\s*\\{\\s*repositories\\s*\\{', settings)
+if plugin_block and "mavenCentral()" not in settings[plugin_block.start():settings.find("\\n}", plugin_block.start())]:
+    insert_at = plugin_block.end()
+    settings = settings[:insert_at] + "\\n        mavenCentral()" + settings[insert_at:]
+    settings_file.write_text(settings)
+
 replacements = {
     "applicationId 'app.lawnchair'": "applicationId 'ro.boltprofit.assistant'",
     'applicationIdSuffix ".debug"': 'applicationIdSuffix ""',

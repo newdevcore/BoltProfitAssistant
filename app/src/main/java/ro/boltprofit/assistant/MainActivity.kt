@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -192,6 +193,7 @@ private fun PixelLauncher(
         }.toMap())
     }
     var wallpaperDialog by remember { mutableStateOf(false) }
+    var wallpaperRefresh by remember { mutableIntStateOf(0) }
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val pager = rememberPagerState(pageCount = { pages.size })
     val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
@@ -236,13 +238,15 @@ private fun PixelLauncher(
 
     MaterialTheme(colorScheme = darkColorScheme(primary = PixelAccent, onPrimary = Color(0xFF381E72), background = Color.Black, surface = PixelPanel, onSurface = PixelText)) {
         Box(Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = { ctx -> ImageView(ctx).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    setImageDrawable(runCatching { WallpaperManager.getInstance(ctx).drawable }.getOrNull())
-                } },
-                modifier = Modifier.fillMaxSize()
-            )
+            key(wallpaperRefresh) {
+                AndroidView(
+                    factory = { ctx -> ImageView(ctx).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageDrawable(runCatching { WallpaperManager.getInstance(ctx).drawable }.getOrNull())
+                    } },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x550B0910), Color(0x88201A2B), Color(0xCC09080D)))))
             if (!drawer) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {

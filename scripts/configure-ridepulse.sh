@@ -219,7 +219,7 @@ for layout_name, span_x in (
         launcher:x="0"
         launcher:y="0"
         launcher:spanX="{span_x}"
-        launcher:spanY="2" />
+        launcher:spanY="3" />
 """
         layout_text = layout_text.replace("</favorites>", widget_entry + "</favorites>")
         layout_file.write_text(layout_text)

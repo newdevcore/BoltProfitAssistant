@@ -11,6 +11,8 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -24,6 +26,9 @@ class IncidentVideoService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var output: File? = null
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() { stopRecording() }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -56,6 +61,7 @@ class IncidentVideoService : Service() {
         try {
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
+            projection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)

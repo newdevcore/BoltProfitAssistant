@@ -17,7 +17,7 @@ object BoltOfferParser {
         val trip = distances[1]
         val minuteValues = minutes.findAll(card).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
         val pickupDuration = minuteValues.getOrNull(0)
-        val duration = minuteValues.getOrNull(1) ?: minuteValues.firstOrNull()
+        val duration = minuteValues.getOrNull(1)
         if (pickup < 0.0 || trip <= 0.0 || fare <= 0.0) return null
 
         val lines = card.lines().map { it.trim() }.filter { it.isNotBlank() }

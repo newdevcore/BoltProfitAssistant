@@ -53,7 +53,8 @@ dependency_marker = "    implementation libs.androidx.dynamicanimation"
 dependency_additions = """    // RidePulse driver-assistant integration
     implementation 'com.google.mlkit:text-recognition:16.0.1'
     implementation 'com.google.android.gms:play-services-location:21.3.0'
-    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'"""
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    implementation 'androidx.compose.material:material-icons-extended:1.7.8'"""
 if "com.google.mlkit:text-recognition" not in build:
     if dependency_marker not in build:
         raise SystemExit("Could not locate Launcher3 dependency insertion point")

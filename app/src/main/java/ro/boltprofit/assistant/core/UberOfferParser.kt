@@ -1,41 +1,88 @@
 package ro.boltprofit.assistant.core
 
-/** Parses Uber Driver offer cards from a larger Accessibility/OCR screen dump. */
+/** Tolerant parser for Uber Driver offer cards. It keeps fare-only offers instead of dropping them
+ * when OCR misses one of the distance/ETA fields. Such records are explicitly INCOMPLETE in the
+ * calculator until both trip distances are available.
+ */
 object UberOfferParser {
-    private val farePattern = Regex("(?<![\\d])((?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)[,.]\\d{2})\\s*(?:RON|LEI)\\b", RegexOption.IGNORE_CASE)
-    private val pickupPattern = Regex("(?:la|în)?\\s*(\\d{1,3})\\s*min(?:\\.|ut(?:e)?)?\\s*\\(\\s*(\\d+(?:[,.]\\d+)?)\\s*km\\s*\\)(?:\\s*distan(?:ță|ta))?", RegexOption.IGNORE_CASE)
-    private val tripPattern = Regex("curs[aă]?\\s*:?\\s*(\\d{1,3})\\s*min(?:\\.|ut(?:e)?)?\\s*\\(\\s*(\\d+(?:[,.]\\d+)?)\\s*km\\s*\\)", RegexOption.IGNORE_CASE)
+    private val moneyPattern = Regex(
+        "(?:(?:RON|LEI)\\s*)?((?:\\d{1,3}(?:[ .]\\d{3})+|\\d{1,4})(?:[,.]\\d{1,2})?)\\s*(?:RON|LEI)\\b|" +
+            "\\b(?:RON|LEI)\\s*((?:\\d{1,3}(?:[ .]\\d{3})+|\\d{1,4})(?:[,.]\\d{1,2})?)",
+        RegexOption.IGNORE_CASE
+    )
+    private val kmPattern = Regex("(\\d{1,3}(?:[,.]\\d{1,2})?)\\s*km\\b", RegexOption.IGNORE_CASE)
+    private val minutePattern = Regex("(\\d{1,3})\\s*(?:min(?:ute)?|minutes?)\\b", RegexOption.IGNORE_CASE)
     private val destinationPattern = Regex("curs[aă]?\\s*:?\\s*\\d{1,3}\\s*min[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): RideOffer? {
-        val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\r', '\n')
-        val fareMatch = farePattern.find(normalized) ?: return null
-        val fare = parseNumber(fareMatch.groupValues[1]) ?: return null
-        if (fare <= 0.0) return null
-        val card = normalized.substring(fareMatch.range.last + 1).take(900)
-        val pickupMatch = pickupPattern.find(card) ?: return null
-        val tripMatch = tripPattern.find(card, pickupMatch.range.last + 1) ?: return null
-        val pickupDuration = pickupMatch.groupValues[1].toIntOrNull()
-        val pickup = parseNumber(pickupMatch.groupValues[2]) ?: return null
-        val duration = tripMatch.groupValues[1].toIntOrNull()
-        val trip = parseNumber(tripMatch.groupValues[2]) ?: return null
-        if (pickup < 0.0 || trip <= 0.0 || pickup > 100.0 || trip > 300.0) return null
+        val normalized = text
+            .replace('\\u00a0', ' ')
+            .replace('\\u202f', ' ')
+            .replace('\\r', '\\n')
+        val fareMatch = moneyPattern.find(normalized) ?: return null
+        val rawFare = fareMatch.groupValues.getOrNull(1).orEmpty().ifBlank {
+            fareMatch.groupValues.getOrNull(2).orEmpty()
+        }
+        val fare = parseNumber(rawFare) ?: return null
+        if (fare <= 0.0 || fare > 10000.0) return null
+
+        // Restrict extraction to the offer body after the price to avoid map labels above it.
+        val card = normalized.substring(fareMatch.range.last + 1).take(1400)
+        val distances = kmPattern.findAll(card).mapNotNull { parseNumber(it.groupValues[1]) }
+            .filter { it >= 0.0 && it <= 300.0 }.take(3).toList()
+
+        val pickupKm: Double?
+        val tripKm: Double?
+        when {
+            distances.size >= 2 -> {
+                pickupKm = distances[0].takeIf { it <= 100.0 }
+                tripKm = distances[1].takeIf { it > 0.0 }
+            }
+            distances.size == 1 -> {
+                // Uber sometimes exposes only the trip distance in compact offer cards.
+                pickupKm = null
+                tripKm = distances[0].takeIf { it > 0.0 }
+            }
+            else -> {
+                pickupKm = null
+                tripKm = null
+            }
+        }
+
+        val minuteValues = minutePattern.findAll(card).mapNotNull { it.groupValues[1].toIntOrNull() }
+            .filter { it in 1..300 }.take(3).toList()
+        val pickupDuration = if (distances.size >= 2) minuteValues.getOrNull(0) else null
+        val duration = if (distances.size >= 2) minuteValues.getOrNull(1) else minuteValues.firstOrNull()
 
         fun validAddress(value: String?): String? {
             val candidate = value?.trim()?.takeIf { it.length >= 4 } ?: return null
             val normalizedAddress = candidate.lowercase(java.util.Locale.ROOT)
                 .replace("ă", "a").replace("â", "a").replace("î", "i")
                 .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
-            return candidate.takeUnless { normalizedAddress in setOf("destinatie", "preluare", "pickup", "dropoff", "adresa", "address") }
+            return candidate.takeUnless {
+                normalizedAddress in setOf("destinatie", "preluare", "pickup", "dropoff", "adresa", "address")
+            }
         }
+
         val destination = validAddress(destinationPattern.find(card)?.groupValues?.get(1))
-        val pickupAddress = validAddress(Regex("distan(?:ță|ta)[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
-            .find(card)?.groupValues?.get(1))
+        val pickupAddress = validAddress(
+            Regex("distan(?:ță|ta)[^\\n]*\\n\\s*([^\\n]+)", RegexOption.IGNORE_CASE)
+                .find(card)?.groupValues?.get(1)
+        )
         val offerHeader = normalized.take(fareMatch.range.first + 1)
-        val exclusive = Regex("\\b(exclusiv(?:ă|a)?|priority)\\b", RegexOption.IGNORE_CASE).containsMatchIn(offerHeader)
+        val exclusive = Regex("\\b(exclusiv(?:ă|a)?|priority)\\b", RegexOption.IGNORE_CASE)
+            .containsMatchIn(offerHeader)
+
         return RideOffer(
-            fare, pickup, trip, duration, destination, exclusive, pickupAddress,
-            classifyService(normalized), pickupDuration
+            fareLei = fare,
+            pickupKm = pickupKm,
+            tripKm = tripKm,
+            durationMinutes = duration,
+            destination = destination,
+            isExclusive = exclusive,
+            pickupAddress = pickupAddress,
+            serviceType = classifyService(normalized),
+            pickupDurationMinutes = pickupDuration
         )
     }
 
@@ -57,5 +104,16 @@ object UberOfferParser {
         }
     }
 
-    private fun parseNumber(raw: String): Double? = raw.replace(',', '.').toDoubleOrNull()
+    private fun parseNumber(raw: String): Double? {
+        val value = raw.replace(" ", "")
+        val comma = value.lastIndexOf(',')
+        val dot = value.lastIndexOf('.')
+        val normalized = when {
+            comma >= 0 && dot >= 0 -> if (comma > dot) value.replace(".", "").replace(',', '.') else value.replace(",", "")
+            comma >= 0 -> value.replace(',', '.')
+            dot >= 0 && value.length - dot - 1 == 3 -> value.replace(".", "")
+            else -> value
+        }
+        return normalized.toDoubleOrNull()
+    }
 }

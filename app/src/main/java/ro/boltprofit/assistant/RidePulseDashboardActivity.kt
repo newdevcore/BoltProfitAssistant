@@ -26,6 +26,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewWeek
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -229,193 +249,293 @@ class RidePulseDashboardActivity : ComponentActivity() {
         val rides by ridesFlow.collectAsState(initial = emptyList())
         val hotspotFlow: Flow<List<HotspotSampleEntity>> = remember { AppDatabase.get(activity).rideDao().observeHotspotSamples() }
         val hotspotSamples by hotspotFlow.collectAsState(initial = emptyList())
+        var selectedPage by remember { mutableStateOf(0) }
         var showCosts by remember { mutableStateOf(false) }
         var showHistory by remember { mutableStateOf(false) }
         var showIncidents by remember { mutableStateOf(false) }
         var showInsights by remember { mutableStateOf(false) }
-        val accent = androidx.compose.ui.graphics.Color(0xFFBDA4FF)
-        val ink = androidx.compose.ui.graphics.Color(0xFF17151F)
-        val panel = androidx.compose.ui.graphics.Color(0xFF24222D)
-        val muted = androidx.compose.ui.graphics.Color(0xFFB8B4C5)
+        val accent = androidx.compose.ui.graphics.Color(0xFFC5AEFF)
+        val ink = androidx.compose.ui.graphics.Color(0xFF121119)
+        val panel = androidx.compose.ui.graphics.Color(0xFF211F2A)
+        val muted = androidx.compose.ui.graphics.Color(0xFFAAA5B8)
+        val white = androidx.compose.ui.graphics.Color(0xFFF7F5FC)
 
-        Surface(modifier = Modifier.fillMaxSize(), color = ink) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Brand header
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("RidePulse", style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
-                        Text("CO-PILOT PENTRU ȘOFERI", style = MaterialTheme.typography.labelSmall, color = muted, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
-                    }
-                    Surface(color = androidx.compose.ui.graphics.Color(0xFF332B48), shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
-                        Text("LIVE", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    }
-                }
-
-                // Live trip status and key metrics
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = panel)
+        androidx.compose.material3.Scaffold(
+            containerColor = ink,
+            bottomBar = {
+                androidx.compose.material3.NavigationBar(
+                    containerColor = androidx.compose.ui.graphics.Color(0xFF1D1B25),
+                    contentColor = accent,
+                    tonalElevation = 0.dp
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("STAREA TUREI", style = MaterialTheme.typography.labelMedium, color = muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
-                            Surface(color = androidx.compose.ui.graphics.Color(0xFF343044), shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
-                                Text(if (snapshot.phase == RidePulsePhase.OFF_SHIFT) "OPRITĂ" else "ACTIVĂ", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            }
-                        }
-                        Text(phaseLabel(snapshot.phase), style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text("Platformă: ${snapshot.activeProvider ?: "Nicio platformă selectată"}", style = MaterialTheme.typography.bodyMedium, color = muted)
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricTile("KM PLĂTIȚI", String.format(Locale("ro", "RO"), "%.1f", snapshot.paidKmToday), "km", Modifier.weight(1f), accent)
-                            MetricTile("KM ÎN GOL", String.format(Locale("ro", "RO"), "%.1f", snapshot.deadheadKmToday), "km", Modifier.weight(1f), accent)
-                        }
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricTile("ÎNCASĂRI", String.format(Locale("ro", "RO"), "%.2f", snapshot.grossEarningsLei), "lei", Modifier.weight(1f), accent)
-                            MetricTile("COMBUSTIBIL", String.format(Locale("ro", "RO"), "%.2f", snapshot.fuelCostLei), "lei", Modifier.weight(1f), accent)
-                        }
-                        Surface(color = androidx.compose.ui.graphics.Color(0xFF302B3D), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column {
-                                    Text("ESTIMAT DUPĂ COMBUSTIBIL", style = MaterialTheme.typography.labelSmall, color = muted)
-                                    Text(String.format(Locale("ro", "RO"), "%.2f lei", snapshot.netBeforeTaxLei), style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                }
-                                Text("≈", style = MaterialTheme.typography.headlineMedium, color = accent)
-                            }
-                        }
-                        if (snapshot.needsOfflineProvider != null) {
-                            Text("Închide disponibilitatea pe ${snapshot.needsOfflineProvider} înainte să continui.", color = muted, style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = {
-                                val pkg = if (snapshot.needsOfflineProvider == "UBER") RidePulseIntents.UBER else RidePulseIntents.BOLT
-                                RidePulseIntents.launch(activity, pkg)
-                                RidePulseState.clearOfflineReminder()
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Deschide ${snapshot.needsOfflineProvider}") }
+                    val destinations = listOf(
+                        Triple("Acasă", androidx.compose.material.icons.Icons.Filled.Home, 0),
+                        Triple("Aplicații", androidx.compose.material.icons.Icons.Filled.Apps, 1),
+                        Triple("Activitate", androidx.compose.material.icons.Icons.Filled.ShowChart, 2),
+                        Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3)
+                    )
+                    destinations.forEach { (label, icon, index) ->
+                        androidx.compose.material3.NavigationBarItem(
+                            selected = selectedPage == index,
+                            onClick = { selectedPage = index },
+                            icon = { androidx.compose.material3.Icon(icon, contentDescription = label) },
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                            alwaysShowLabel = true,
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = ink,
+                                selectedTextColor = accent,
+                                indicatorColor = accent,
+                                unselectedIconColor = muted,
+                                unselectedTextColor = muted
+                            )
+                        )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(innerPadding)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("RidePulse", style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = white)
+                        Text("ASISTENTUL TĂU DE CONDUS", style = MaterialTheme.typography.labelSmall, color = muted, letterSpacing = 1.1.sp)
+                    }
+                    Surface(color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) androidx.compose.ui.graphics.Color(0xFF393541) else androidx.compose.ui.graphics.Color(0xFF263D35), shape = androidx.compose.foundation.shape.RoundedCornerShape(50)) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) muted else androidx.compose.ui.graphics.Color(0xFF62D6A0), shape = androidx.compose.foundation.shape.CircleShape, modifier = Modifier.height(7.dp).fillMaxWidth(0.0f)) {}
+                            Text(if (snapshot.phase == RidePulsePhase.OFF_SHIFT) "TURĂ OPRITĂ" else "TURĂ ACTIVĂ", color = if (snapshot.phase == RidePulsePhase.OFF_SHIFT) muted else androidx.compose.ui.graphics.Color(0xFF82E0B4), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
                 }
 
-                // Platform shortcuts
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeading("APLICAȚII")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppLaunchTile("Uber", Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.UBER) }
-                        AppLaunchTile("Bolt", Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.BOLT) }
-                        AppLaunchTile("Waze", Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.WAZE) }
-                    }
-                    Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text("PORNEȘTE ÎN MOD COMBINAT", style = MaterialTheme.typography.labelSmall, color = muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                            OutlinedButton(onClick = {
-                                if (!RidePulseIntents.launchUberBoltSplit(activity)) activity.toast("Verifică instalarea Uber/Bolt și activează serviciul RidePulse Accessibility pentru split-screen automat.")
-                            }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text("Uber + Bolt   ·   Ecran împărțit") }
-                            OutlinedButton(onClick = {
-                                if (!RidePulseIntents.launchUberWazeSplit(activity)) activity.toast("Verifică instalarea Uber/Waze și activează serviciul RidePulse Accessibility pentru split-screen automat.")
-                            }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text("Uber + Waze   ·   Ecran împărțit") }
-                            OutlinedButton(onClick = {
-                                if (!RidePulseIntents.launchBoltWazeSplit(activity)) activity.toast("Verifică instalarea Bolt/Waze și activează serviciul RidePulse Accessibility pentru split-screen automat.")
-                            }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) { Text("Bolt + Waze   ·   Ecran împărțit") }
-                            Text("Trei aplicații simultan nu sunt suportate de Android standard pe Pixel 6.", style = MaterialTheme.typography.bodySmall, color = muted)
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    when (selectedPage) {
+                        0 -> {
+                            PageIntro("Bun venit în RidePulse", "Privire de ansamblu asupra turei tale.")
+                            Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+                                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.DirectionsCar, null, tint = accent)
+                                            Text("STAREA CURENTĂ", color = muted, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                        }
+                                        Text(snapshot.activeProvider ?: "Nicio platformă", color = muted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(phaseLabel(snapshot.phase), style = MaterialTheme.typography.headlineSmall, color = white, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        MetricTile("KM PLĂTIȚI", String.format(Locale("ro", "RO"), "%.1f", snapshot.paidKmToday), "km", Modifier.weight(1f), accent)
+                                        MetricTile("KM ÎN GOL", String.format(Locale("ro", "RO"), "%.1f", snapshot.deadheadKmToday), "km", Modifier.weight(1f), accent)
+                                    }
+                                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        MetricTile("ÎNCASĂRI", String.format(Locale("ro", "RO"), "%.2f", snapshot.grossEarningsLei), "lei", Modifier.weight(1f), accent)
+                                        MetricTile("COMBUSTIBIL", String.format(Locale("ro", "RO"), "%.2f", snapshot.fuelCostLei), "lei", Modifier.weight(1f), accent)
+                                    }
+                                    Surface(color = androidx.compose.ui.graphics.Color(0xFF332D42), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                                        Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column {
+                                                Text("RĂMAS DUPĂ COMBUSTIBIL", style = MaterialTheme.typography.labelSmall, color = muted)
+                                                Text(String.format(Locale("ro", "RO"), "%.2f lei", snapshot.netBeforeTaxLei), style = MaterialTheme.typography.headlineSmall, color = white, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                            }
+                                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.AccountBalanceWallet, null, tint = accent, modifier = Modifier.height(32.dp))
+                                        }
+                                    }
+                                }
+                            }
+                            PageSectionTitle("Acțiuni rapide", "Comenzile pe care le folosești cel mai des.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                QuickAction("Uber", androidx.compose.material.icons.Icons.Filled.LocalTaxi, Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.UBER) }
+                                QuickAction("Bolt", androidx.compose.material.icons.Icons.Filled.FlashOn, Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.BOLT) }
+                                QuickAction("Waze", androidx.compose.material.icons.Icons.Filled.Navigation, Modifier.weight(1f)) { RidePulseIntents.launch(activity, RidePulseIntents.WAZE) }
+                            }
+                            Button(onClick = { activity.requestLocation() }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.MyLocation, null)
+                                Spacer(Modifier.height(0.dp))
+                                Text("  Pornește monitorizarea GPS")
+                            }
+                            if (snapshot.needsOfflineProvider != null) {
+                                InfoCard("Acțiune necesară", "Deschide ${snapshot.needsOfflineProvider} și setează manual statusul Offline.") {
+                                    Button(onClick = {
+                                        val pkg = if (snapshot.needsOfflineProvider == "UBER") RidePulseIntents.UBER else RidePulseIntents.BOLT
+                                        RidePulseIntents.launch(activity, pkg)
+                                        RidePulseState.clearOfflineReminder()
+                                    }) { Text("Deschide platforma") }
+                                }
+                            }
                         }
-                    }
-                }
-
-                // Trip controls
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeading("CONTROLUL TUREI")
-                    Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP) }, modifier = Modifier.weight(1f)) { Text("Disponibil") }
-                                OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.PICKUP_EN_ROUTE) }, modifier = Modifier.weight(1f)) { Text("Preluare") }
+                        1 -> {
+                            PageIntro("Aplicații", "Deschide platformele sau pornește un mod de lucru împărțit.")
+                            PlatformCard("Uber Driver", "Deschide aplicația de șofer Uber", androidx.compose.material.icons.Icons.Filled.LocalTaxi, accent) { RidePulseIntents.launch(activity, RidePulseIntents.UBER) }
+                            PlatformCard("Bolt Driver", "Deschide aplicația de șofer Bolt", androidx.compose.material.icons.Icons.Filled.FlashOn, accent) { RidePulseIntents.launch(activity, RidePulseIntents.BOLT) }
+                            PlatformCard("Waze", "Navigație și trafic în timp real", androidx.compose.material.icons.Icons.Filled.Navigation, accent) { RidePulseIntents.launch(activity, RidePulseIntents.WAZE) }
+                            PageSectionTitle("Mod ecran împărțit", "Alege combinația de aplicații potrivită.")
+                            SplitAction("Uber + Bolt", "Ambele platforme una lângă alta", androidx.compose.material.icons.Icons.Filled.ViewWeek) {
+                                if (!RidePulseIntents.launchUberBoltSplit(activity)) activity.toast("Verifică instalarea Uber/Bolt și activează serviciul RidePulse Accessibility.")
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID) }, modifier = Modifier.weight(1f)) { Text("Cursă plătită") }
-                                OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.DEADHEAD_RETURN) }, modifier = Modifier.weight(1f)) { Text("În gol") }
+                            SplitAction("Uber + Waze", "Platformă și navigație", androidx.compose.material.icons.Icons.Filled.Route) {
+                                if (!RidePulseIntents.launchUberWazeSplit(activity)) activity.toast("Verifică instalarea Uber/Waze și activează serviciul RidePulse Accessibility.")
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { activity.finishShift() }, modifier = Modifier.weight(1f)) { Text("Încheie tura") }
-                                OutlinedButton(onClick = { activity.enablePrivacyMode() }, modifier = Modifier.weight(1f)) { Text("Confidențial") }
+                            SplitAction("Bolt + Waze", "Platformă și navigație", androidx.compose.material.icons.Icons.Filled.Route) {
+                                if (!RidePulseIntents.launchBoltWazeSplit(activity)) activity.toast("Verifică instalarea Bolt/Waze și activează serviciul RidePulse Accessibility.")
                             }
-                            Button(onClick = { activity.requestLocation() }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-                                Text("Pornește monitorizarea GPS")
-                            }
-                            OutlinedButton(onClick = { activity.stopLocationService() }, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-                                Text("Oprește monitorizarea GPS")
-                            }
+                            InfoCard("Limitare Android", "Pe Pixel 6, Android standard permite două aplicații simultan în split-screen, nu trei ferestre.")
                         }
-                    }
-                }
-
-                // Settings and tools grouped into expandable cards
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeading("SETĂRI ȘI INSTRUMENTE")
-                    Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { activity.openAccessibilitySettings() }, modifier = Modifier.fillMaxWidth()) { Text("Detectarea ofertelor Uber / Bolt") }
-                            OutlinedButton(onClick = { activity.openOverlaySettings() }, modifier = Modifier.fillMaxWidth()) { Text("Permisiune overlay rentabilitate") }
-                            OutlinedButton(onClick = { showCosts = true }, modifier = Modifier.fillMaxWidth()) { Text("Costuri, combustibil și praguri") }
-                            OutlinedButton(onClick = { showHistory = !showHistory }, modifier = Modifier.fillMaxWidth()) { Text(if (showHistory) "Ascunde istoricul · ${rides.size}" else "Istoric oferte · ${rides.size}") }
-                            if (showHistory) {
-                                if (rides.isEmpty()) Text("Ofertele recunoscute vor apărea aici.", color = muted)
-                                rides.take(20).forEach { ride ->
-                                    Text(String.format(Locale("ro", "RO"), "%s  ·  %.2f lei  ·  %.1f km  ·  %.2f lei/km  ·  %s", ride.platform, ride.fareLei, ride.totalKm, ride.netLeiPerKm, ride.decisionStatus), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.bodySmall)
+                        2 -> {
+                            PageIntro("Activitate", "Istoric, performanță și zone cu potențial.")
+                            Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Oferte înregistrate", color = white, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                        Text("${rides.size}", color = accent, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    }
+                                    Text("Ofertele detectate automat de RidePulse.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    if (rides.isEmpty()) Text("Încă nu există oferte salvate.", color = muted)
+                                    rides.take(30).forEach { ride ->
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text("${ride.platform}  ·  ${ride.decisionStatus}", color = white, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                                Text(String.format(Locale("ro", "RO"), "%.1f km · %.2f lei/km", ride.totalKm, ride.netLeiPerKm), color = muted, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                            Text(String.format(Locale("ro", "RO"), "%.2f lei", ride.fareLei), color = accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                        }
+                                        androidx.compose.material3.HorizontalDivider(color = androidx.compose.ui.graphics.Color(0xFF393543))
+                                    }
                                 }
                             }
-                            OutlinedButton(onClick = { showInsights = !showInsights }, modifier = Modifier.fillMaxWidth()) { Text(if (showInsights) "Ascunde analiza zonelor" else "Analiză zone și recomandări") }
-                            if (showInsights) {
-                                Text("Zonele folosesc randamentul estimat al ofertelor acceptate, nu încasări GPS reale.", style = MaterialTheme.typography.bodySmall, color = muted)
-                                val hotspots = remember(hotspotSamples) {
-                                    HotspotEngine.compute(hotspotSamples.map { HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm) })
-                                }
-                                if (hotspots.isEmpty()) Text("Nu există încă suficiente eșantioane GPS din curse plătite.", color = muted)
-                                hotspots.take(5).forEach { Text("• ${HotspotEngine.label(it)}", color = androidx.compose.ui.graphics.Color.White) }
-                                RideInsights.recommendations(rides).take(4).forEach {
-                                    Text("${it.title}: ${it.message}", color = androidx.compose.ui.graphics.Color.White)
-                                    Text(it.evidence, style = MaterialTheme.typography.bodySmall, color = muted)
+                            PageSectionTitle("Analiză zone", "Recomandări bazate pe ofertele și observațiile GPS.")
+                            val hotspots = remember(hotspotSamples) {
+                                HotspotEngine.compute(hotspotSamples.map { HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm) })
+                            }
+                            if (hotspots.isEmpty()) InfoCard("Date insuficiente", "Sunt necesare cel puțin 3 observații în aceeași celulă orară pentru a evidenția o zonă.")
+                            hotspots.take(5).forEach { InfoCard(HotspotEngine.label(it), "Zonă identificată din observațiile GPS.") }
+                            RideInsights.recommendations(rides).take(4).forEach { InfoCard(it.title, "${it.message}\n${it.evidence}") }
+                        }
+                        else -> {
+                            PageIntro("Setări și instrumente", "Configurează monitorizarea și funcțiile auxiliare.")
+                            SettingsAction("Controlul turei", "Disponibil, preluare, cursă și încheiere", androidx.compose.material.icons.Icons.Filled.Tune) {
+                                showHistory = !showHistory
+                            }
+                            Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Text("STATUSUL TUREI", color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP) }, modifier = Modifier.weight(1f)) { Text("Disponibil") }
+                                        OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.PICKUP_EN_ROUTE) }, modifier = Modifier.weight(1f)) { Text("Preluare") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID) }, modifier = Modifier.weight(1f)) { Text("Cursă plătită") }
+                                        OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.DEADHEAD_RETURN) }, modifier = Modifier.weight(1f)) { Text("În gol") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = { activity.finishShift() }, modifier = Modifier.weight(1f)) { Text("Încheie tura") }
+                                        OutlinedButton(onClick = { activity.enablePrivacyMode() }, modifier = Modifier.weight(1f)) { Text("Confidențial") }
+                                    }
                                 }
                             }
-                            OutlinedButton(onClick = { showIncidents = !showIncidents }, modifier = Modifier.fillMaxWidth()) { Text(if (showIncidents) "Ascunde instrumentele pentru incidente" else "Instrumente pentru incidente") }
+                            SettingsAction("Detectarea ofertelor", "Permisiunea Accessibility pentru Uber și Bolt", androidx.compose.material.icons.Icons.Filled.Visibility) { activity.openAccessibilitySettings() }
+                            SettingsAction("Overlay rentabilitate", "Permite afișarea informațiilor peste aplicații", androidx.compose.material.icons.Icons.Filled.Layers) { activity.openOverlaySettings() }
+                            SettingsAction("Costuri și praguri", "Consum, combustibil, comisioane și chirie", androidx.compose.material.icons.Icons.Filled.Payments) { showCosts = true }
+                            SettingsAction("Monitorizare GPS", "Pornește sau oprește colectarea poziției", androidx.compose.material.icons.Icons.Filled.MyLocation) { activity.requestLocation() }
+                            SettingsAction("Mesaje rapide", "Copiază răspunsuri pentru pasageri", androidx.compose.material.icons.Icons.Filled.Forum) {
+                                activity.copyQuickReply("Bună ziua! Ajung la punctul de preluare în câteva minute.")
+                            }
+                            SettingsAction("Instrumente incidente", "Metadate, captură și arhivare", androidx.compose.material.icons.Icons.Filled.Security) { showIncidents = !showIncidents }
                             if (showIncidents) {
-                                Text("Folosește aceste funcții numai cu respectarea legii și a consimțământului persoanelor înregistrate.", style = MaterialTheme.typography.bodySmall, color = muted)
+                                InfoCard("Înregistrări și confidențialitate", "Folosește aceste funcții numai cu respectarea legii și a consimțământului persoanelor înregistrate.")
                                 Button(onClick = { activity.captureIncidentMetadata() }, modifier = Modifier.fillMaxWidth()) { Text("Salvează poziția și metadatele") }
                                 OutlinedButton(onClick = { activity.startAudio() }, modifier = Modifier.fillMaxWidth()) { Text("Pornește înregistrarea audio") }
-                                OutlinedButton(onClick = {
-                                    ContextCompat.startForegroundService(activity, Intent(activity, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_STOP))
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Oprește înregistrarea audio") }
+                                OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentAudioService::class.java).setAction(IncidentAudioService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește înregistrarea audio") }
                                 OutlinedButton(onClick = { activity.startScreenCapture() }, modifier = Modifier.fillMaxWidth()) { Text("Înregistrează ecranul (video)") }
-                                OutlinedButton(onClick = {
-                                    ContextCompat.startForegroundService(activity, Intent(activity, IncidentVideoService::class.java).setAction(IncidentVideoService.ACTION_STOP))
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Oprește video") }
+                                OutlinedButton(onClick = { ContextCompat.startForegroundService(activity, Intent(activity, IncidentVideoService::class.java).setAction(IncidentVideoService.ACTION_STOP)) }, modifier = Modifier.fillMaxWidth()) { Text("Oprește video") }
                                 OutlinedButton(onClick = {
                                     activity.sendBroadcast(Intent(BoltAccessibilityService.ACTION_CAPTURE_INCIDENT_SCREENSHOT).setPackage(activity.packageName))
-                                    activity.toast("Cerere de captură trimisă serviciului Accessibility. Verifică dacă permisiunea este activă.")
+                                    activity.toast("Cerere de captură trimisă serviciului Accessibility.")
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Salvează screenshot incident") }
                                 OutlinedButton(onClick = { activity.shareLatestIncident() }, modifier = Modifier.fillMaxWidth()) { Text("Partajează dovezile salvate") }
                             }
-                            OutlinedButton(onClick = {
-                                activity.copyQuickReply("Bună ziua! Ajung la punctul de preluare în câteva minute.")
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Copiază mesaj: ajung în câteva minute") }
-                            OutlinedButton(onClick = {
-                                activity.copyQuickReply("Sunt la punctul de preluare. Vă rog să verificați locația.")
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Copiază mesaj: sunt la preluare") }
-                            OutlinedButton(onClick = {
-                                activity.copyQuickReply("Traficul este aglomerat. Vă țin la curent cu timpul estimat.")
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Copiază mesaj: trafic aglomerat") }
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(20.dp))
             }
         }
         if (showCosts) CostSettingsDialog(activity) { showCosts = false }
     }
 
     @Composable
-    private fun SectionHeading(title: String) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color(0xFFBDB6CF), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.2.sp)
+    private fun PageIntro(title: String, subtitle: String) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color(0xFFAAA5B8))
+        }
+    }
+
+    @Composable
+    private fun PageSectionTitle(title: String, subtitle: String) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color(0xFFAAA5B8))
+        }
+    }
+
+    @Composable
+    private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
+        Card(onClick = onClick, modifier = modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF2B2736))) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                androidx.compose.material3.Icon(icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFC5AEFF), modifier = Modifier.height(25.dp))
+                Text(label, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            }
+        }
+    }
+
+    @Composable
+    private fun PlatformCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, accent: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+        Card(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF24212D))) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = androidx.compose.ui.graphics.Color(0xFF373044), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)) {
+                    androidx.compose.material3.Icon(icon, null, tint = accent, modifier = Modifier.padding(12.dp).height(25.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(subtitle, color = androidx.compose.ui.graphics.Color(0xFFAAA5B8), style = MaterialTheme.typography.bodySmall)
+                }
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ArrowForward, null, tint = accent)
+            }
+        }
+    }
+
+    @Composable
+    private fun SplitAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+        Card(onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF24212D))) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Icon(icon, null, tint = androidx.compose.ui.graphics.Color(0xFFC5AEFF), modifier = Modifier.height(26.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(subtitle, color = androidx.compose.ui.graphics.Color(0xFFAAA5B8), style = MaterialTheme.typography.bodySmall)
+                }
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.ChevronRight, null, tint = androidx.compose.ui.graphics.Color(0xFFAAA5B8))
+            }
+        }
+    }
+
+    @Composable
+    private fun SettingsAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+        SplitAction(title, subtitle, icon, onClick)
+    }
+
+    @Composable
+    private fun InfoCard(title: String, body: String, action: (@Composable () -> Unit)? = null) {
+        Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFF24212D))) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(body, color = androidx.compose.ui.graphics.Color(0xFFAAA5B8), style = MaterialTheme.typography.bodySmall)
+                action?.invoke()
+            }
+        }
     }
 
     @Composable
@@ -423,18 +543,11 @@ class RidePulseDashboardActivity : ComponentActivity() {
         Surface(modifier = modifier, color = androidx.compose.ui.graphics.Color(0xFF302D3A), shape = androidx.compose.foundation.shape.RoundedCornerShape(17.dp)) {
             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color(0xFFB8B4C5))
-                Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(value, style = MaterialTheme.typography.titleLarge, color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text(unit, style = MaterialTheme.typography.labelSmall, color = accent, modifier = Modifier.padding(bottom = 3.dp))
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun AppLaunchTile(label: String, modifier: Modifier, onClick: () -> Unit) {
-        Button(onClick = onClick, modifier = modifier.height(58.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(17.dp)) {
-            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 

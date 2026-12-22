@@ -657,7 +657,15 @@ private fun PixelLauncher(
                     }
                 },
                 confirmButton = { TextButton(onClick = { wallpaperDialog = false; wallpaperPicker.launch("image/*") }) { Text("Alege imagine") } },
-                dismissButton = { TextButton(onClick = { wallpaperDialog = false }) { Text("Anulează") } })
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            wallpaperDialog = false
+                            runCatching { context.startActivity(Intent(Intent.ACTION_SET_WALLPAPER)) }
+                        }) { Text("Mai multe fundaluri") }
+                        TextButton(onClick = { wallpaperDialog = false }) { Text("Anulează") }
+                    }
+                })
         }
     }
 }

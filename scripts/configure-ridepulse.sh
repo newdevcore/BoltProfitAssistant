@@ -69,9 +69,14 @@ if "android.permission.ACCESS_FINE_LOCATION" not in manifest:
 components = """
         <activity
             android:name="ro.boltprofit.assistant.RidePulseDashboardActivity"
-            android:exported="false"
-            android:label="RidePulse"
-            android:theme="@style/AppTheme" />
+            android:exported="true"
+            android:label="RidePulse • Panou șofer"
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name="ro.boltprofit.assistant.service.BoltAccessibilityService"

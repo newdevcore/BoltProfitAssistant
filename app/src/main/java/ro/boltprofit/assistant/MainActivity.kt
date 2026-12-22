@@ -3,26 +3,32 @@ package ro.boltprofit.assistant
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,13 +36,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
@@ -45,57 +53,63 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Night = Color(0xFF101416)
-private val SurfaceGlass = Color(0xFF20292B)
-private val Mint = Color(0xFFB5F2D2)
-private val Ink = Color(0xFFE9F1EE)
-private val Subtle = Color(0xFFB1BFBA)
 private const val PREFS = "ridepulse_launcher"
-private const val KEY_PINNED = "pinned_packages"
+private const val KEY_PAGES = "home_pages"
+private const val KEY_DOCK = "dock_packages"
 private const val KEY_COLUMNS = "grid_columns"
 private const val KEY_WIDGETS = "widget_ids"
+private val PixelText = Color(0xFFF4F1F8)
+private val PixelMuted = Color(0xFFD0CAD8)
+private val PixelAccent = Color(0xFFD0BCFF)
+private val PixelPanel = Color(0xE62B2932)
 
 class MainActivity : ComponentActivity() {
-    private val host by lazy { AppWidgetHost(this, 2048) }
+    private val appWidgetHost by lazy { AppWidgetHost(this, 2048) }
     private val widgetIds = mutableStateListOf<Int>()
     private var pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
 
-    private val configureWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK && pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            saveWidgetId(pendingWidgetId)
-        } else if (pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-            host.deleteAppWidgetId(pendingWidgetId)
-        }
-        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-    }
-
-    private val pickWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    private val widgetPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        if (result.resultCode != RESULT_OK || id == AppWidgetManager.INVALID_APPWIDGET_ID) return@registerForActivityResult
-        val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
-        if (info?.configure != null) {
-            pendingWidgetId = id
-            configureWidget.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(info.configure)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-        } else saveWidgetId(id)
+        if (result.resultCode == RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+            if (info?.configure != null) {
+                pendingWidgetId = id
+                startActivityForResult(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                    .setComponent(info.configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), 2049)
+            } else addWidgetId(id)
+        } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) appWidgetHost.deleteAppWidgetId(id)
+    }
+
+    @Deprecated("Handled for widget configuration activities")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 2049) {
+            if (resultCode == RESULT_OK && pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) addWidgetId(pendingWidgetId)
+            else if (pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) appWidgetHost.deleteAppWidgetId(pendingWidgetId)
+            pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,39 +120,43 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        widgetIds.clear()
-        widgetIds.addAll(prefs.getString(KEY_WIDGETS, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() })
+        widgetIds.addAll(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_WIDGETS, "").orEmpty()
+            .split(",").mapNotNull { it.toIntOrNull() })
         setContent {
-            RidePulseLauncher(
-                widgetHost = host,
+            PixelLauncher(
+                widgetHost = appWidgetHost,
                 widgetIds = widgetIds,
                 onAddWidget = {
-                    val id = host.allocateAppWidgetId()
-                    pickWidget.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
+                    val id = appWidgetHost.allocateAppWidgetId()
+                    widgetPicker.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                 },
-                onRemoveWidget = { id -> host.deleteAppWidgetId(id); widgetIds.remove(id); persistWidgets() }
+                onRemoveWidget = { id ->
+                    appWidgetHost.deleteAppWidgetId(id)
+                    widgetIds.remove(id)
+                    persistWidgetIds()
+                }
             )
         }
     }
 
-    override fun onStart() { super.onStart(); runCatching { host.startListening() } }
-    override fun onStop() { runCatching { host.stopListening() }; super.onStop() }
+    override fun onStart() { super.onStart(); runCatching { appWidgetHost.startListening() } }
+    override fun onStop() { runCatching { appWidgetHost.stopListening() }; super.onStop() }
 
-    private fun saveWidgetId(id: Int) {
+    private fun addWidgetId(id: Int) {
         if (id !in widgetIds) widgetIds.add(id)
-        persistWidgets()
+        persistWidgetIds()
     }
-    private fun persistWidgets() {
+    private fun persistWidgetIds() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_WIDGETS, widgetIds.joinToString(",")).apply()
     }
 }
 
 private data class LauncherApp(val label: String, val packageName: String, val icon: Drawable)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RidePulseLauncher(
+private fun PixelLauncher(
     widgetHost: AppWidgetHost,
     widgetIds: List<Int>,
     onAddWidget: () -> Unit,
@@ -146,234 +164,271 @@ private fun RidePulseLauncher(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    val apps = remember { loadLauncherApps(context) }
-    var pinned by remember { mutableStateOf(prefs.getString(KEY_PINNED, null)?.split("|")?.filter { it.isNotBlank() } ?: defaultPinned(apps)) }
+    val apps = remember { loadApps(context) }
+    val defaultPage = remember(apps) { defaultHomePage(apps) }
+    var pages by remember {
+        mutableStateOf(prefs.getString(KEY_PAGES, null)?.split("||")?.map { page -> page.split("|").filter(String::isNotBlank) }
+            ?.filter { it.isNotEmpty() }?.ifEmpty { listOf(defaultPage) } ?: listOf(defaultPage))
+    }
+    var dock by remember {
+        mutableStateOf(prefs.getString(KEY_DOCK, null)?.split("|")?.filter(String::isNotBlank)
+            ?: listOf("com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.apps.maps", "com.google.android.chrome"))
+    }
     var columns by remember { mutableIntStateOf(prefs.getInt(KEY_COLUMNS, 4).coerceIn(3, 6)) }
-    var drawerOpen by remember { mutableStateOf(false) }
+    var drawer by remember { mutableStateOf(false) }
     var editMode by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var selectedApp by remember { mutableStateOf<LauncherApp?>(null) }
+    var search by remember { mutableStateOf("") }
     var clock by remember { mutableStateOf(Date()) }
-    var phase by remember { mutableStateOf("Pregătit pentru curse") }
-    val filtered = remember(apps, query) { apps.filter { it.label.contains(query, true) }.sortedBy { it.label.lowercase() } }
-    val pinnedApps = remember(apps, pinned) { pinned.mapNotNull { pkg -> apps.find { it.packageName == pkg } } }
+    var selected by remember { mutableStateOf<LauncherApp?>(null) }
+    var wallpaperDialog by remember { mutableStateOf(false) }
+    val bounds = remember { mutableStateMapOf<String, Rect>() }
+    val pager = rememberPagerState(pageCount = { pages.size })
+    val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
+    val drawerApps = remember(apps, search) { apps.filter { it.label.contains(search, ignoreCase = true) }.sortedBy { it.label.lowercase() } }
 
-    fun persistPinned(value: List<String>) {
-        pinned = value.distinct()
-        prefs.edit().putString(KEY_PINNED, pinned.joinToString("|")).apply()
+    fun savePages(value: List<List<String>>) {
+        pages = value.map { it.distinct() }.ifEmpty { listOf(emptyList()) }
+        prefs.edit().putString(KEY_PAGES, pages.joinToString("||") { it.joinToString("|") }).apply()
+    }
+    fun saveDock(value: List<String>) {
+        dock = value.distinct().take(5)
+        prefs.edit().putString(KEY_DOCK, dock.joinToString("|")).apply()
+    }
+    fun addToHome(pkg: String) {
+        if (pages.flatten().contains(pkg) || dock.contains(pkg)) return
+        val updated = pages.toMutableList()
+        val target = pager.currentPage.coerceIn(updated.indices)
+        updated[target] = updated[target] + pkg
+        savePages(updated)
+    }
+    fun moveApp(from: String, to: String, page: Int) {
+        val updated = pages.map { it.toMutableList() }.toMutableList()
+        if (page !in updated.indices) return
+        val a = updated[page].indexOf(from)
+        val b = updated[page].indexOf(to)
+        if (a >= 0 && b >= 0 && a != b) {
+            val item = updated[page].removeAt(a)
+            updated[page].add(b, item)
+            savePages(updated)
+        }
     }
 
     val wallpaperPicker = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) runCatching {
-            context.contentResolver.openInputStream(uri)?.use { WallpaperManager.getInstance(context).setStream(it) }
-        }.onFailure { android.widget.Toast.makeText(context, "Nu am putut seta imaginea ca wallpaper.", android.widget.Toast.LENGTH_LONG).show() }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                WallpaperManager.getInstance(context).setStream(stream, null, true, WallpaperManager.FLAG_SYSTEM)
+            }
+        }.onFailure { android.widget.Toast.makeText(context, "Nu am putut seta wallpaperul.", android.widget.Toast.LENGTH_LONG).show() }
     }
 
     LaunchedEffect(Unit) { while (true) { clock = Date(); delay(1000) } }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Color(0xFF073923), background = Night, surface = SurfaceGlass, onSurface = Ink)) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF263B3C), Color(0xFF11191B), Color(0xFF090E10))))) {
-            if (!drawerOpen) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = PixelAccent, onPrimary = Color(0xFF381E72), background = Color.Black, surface = PixelPanel, onSurface = PixelText)) {
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { ctx -> ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageDrawable(runCatching { WallpaperManager.getInstance(ctx).drawable }.getOrNull())
+                } },
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x550B0910), Color(0x88201A2B), Color(0xCC09080D)))))
+            if (!drawer) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(SimpleDateFormat("EEEE, d MMMM", Locale("ro", "RO")).format(clock).replaceFirstChar { it.uppercase() }, color = Subtle, fontSize = 14.sp)
-                            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(clock), color = Ink, fontSize = 54.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp)
+                    Spacer(Modifier.height(20.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            Text("At a Glance", color = PixelText.copy(alpha = .92f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(SimpleDateFormat("EEEE, d MMMM", Locale("ro", "RO")).format(clock).replaceFirstChar { it.uppercase() },
+                                color = PixelMuted, fontSize = 14.sp)
                         }
-                        Row {
-                            IconButton(onClick = { editMode = !editMode }) { Icon(Icons.Default.Edit, "Editează ecranul", tint = if (editMode) Mint else Subtle) }
-                            IconButton(onClick = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }) { Icon(Icons.Default.Settings, "Setări Android", tint = Subtle) }
-                        }
+                        Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(clock), color = PixelText, fontSize = 34.sp, fontWeight = FontWeight.Light)
                     }
-                    Surface(color = Color(0xAA202E30), shape = RoundedCornerShape(26.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.DirectionsCar, null, tint = Mint)
-                                Spacer(Modifier.width(8.dp))
-                                Text("RIDEPULSE", color = Mint, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, fontSize = 12.sp)
-                                Spacer(Modifier.weight(1f))
-                                Text("LIVE", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(phase, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Acces rapid la aplicațiile de ridesharing", color = Subtle, fontSize = 12.sp)
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RideAppButton("Uber", "com.ubercab.driver", context, Modifier.weight(1f))
-                                RideAppButton("Bolt", "ee.mtakso.driver", context, Modifier.weight(1f))
-                                RideAppButton("Waze", "com.waze", context, Modifier.weight(1f))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(onClick = { phase = "Comutarea între aplicații este asistată; verifică starea curselor înainte de a intra Offline." }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Comutare asistată", fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    if (editMode) {
-                        Spacer(Modifier.height(10.dp))
-                        Surface(color = Color(0xFF263B3C), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(10.dp)) {
-                                Text("Mod editare ecran principal", color = Mint, fontWeight = FontWeight.Bold)
-                                Text("Adaugă aplicații din sertar, mută-le cu săgețile sau elimină-le. Setările se salvează automat.", color = Subtle, fontSize = 11.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TextButton(onClick = { drawerOpen = true }) { Icon(Icons.Default.Add, null); Text("Adaugă aplicații") }
-                                    TextButton(onClick = onAddWidget) { Icon(Icons.Default.Widgets, null); Text("Widget") }
-                                    TextButton(onClick = { wallpaperPicker.launch("image/*") }) { Icon(Icons.Default.Wallpaper, null); Text("Wallpaper") }
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Coloane", color = Ink)
-                                    Spacer(Modifier.weight(1f))
-                                    IconButton(onClick = { columns = (columns - 1).coerceAtLeast(3); prefs.edit().putInt(KEY_COLUMNS, columns).apply() }) { Icon(Icons.Default.Remove, null, tint = Ink) }
-                                    Text("$columns", color = Mint, fontWeight = FontWeight.Bold)
-                                    IconButton(onClick = { columns = (columns + 1).coerceAtMost(6); prefs.edit().putInt(KEY_COLUMNS, columns).apply() }) { Icon(Icons.Default.Add, null, tint = Ink) }
-                                }
-                            }
-                        }
-                    }
-
                     if (widgetIds.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         widgetIds.forEach { id ->
                             val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(id)
                             if (info != null) {
-                                Box(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                    AndroidView(factory = { ctx -> widgetHost.createView(ctx, id, info).apply { setAppWidget(id, info) } }, modifier = Modifier.fillMaxWidth().wrapContentHeight())
+                                Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    AndroidView(factory = { ctx -> widgetHost.createView(ctx, id, info).apply { setAppWidget(id, info) } },
+                                        modifier = Modifier.fillMaxWidth().wrapContentHeight())
+                                    if (editMode) IconButton(onClick = { onRemoveWidget(id) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                                        Icon(Icons.Default.Close, "Elimină widget", tint = PixelText)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f), key = { it }) { page ->
+                        val pageApps = pages.getOrElse(page) { emptyList() }.mapNotNull(appByPackage::get)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(pageApps, key = { it.packageName }) { app ->
+                                var dragOffset by remember(app.packageName) { mutableStateOf(Offset.Zero) }
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .zIndex(if (dragOffset != Offset.Zero) 2f else 0f)
+                                        .graphicsLayer { translationX = dragOffset.x; translationY = dragOffset.y }
+                                        .onGloballyPositioned { bounds[app.packageName] = it.boundsInRoot() }
+                                        .pointerInput(app.packageName, editMode, page) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { editMode = true; dragOffset = Offset.Zero },
+                                                onDragEnd = { dragOffset = Offset.Zero },
+                                                onDragCancel = { dragOffset = Offset.Zero },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    dragOffset += amount
+                                                    val center = bounds[app.packageName]?.center?.plus(dragOffset)
+                                                    val target = center?.let { point -> bounds.entries.firstOrNull { it.key != app.packageName && it.value.contains(point) }?.key }
+                                                    if (target != null) {
+                                                        moveApp(app.packageName, target, page)
+                                                        dragOffset = Offset.Zero
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        .clickable { launchApp(context, app.packageName) }
+                                        .padding(vertical = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(52.dp))
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(app.label, color = PixelText, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
                                     if (editMode) {
-                                        IconButton(onClick = { onRemoveWidget(id) }, modifier = Modifier.align(Alignment.TopEnd).background(SurfaceGlass, CircleShape)) {
-                                            Icon(Icons.Default.Remove, "Elimină widget", tint = Mint)
+                                        TextButton(onClick = { selected = app }, contentPadding = PaddingValues(0.dp)) {
+                                            Icon(Icons.Default.MoreVert, "Opțiuni", tint = PixelText, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
                             }
                         }
                     }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Ecran principal", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        if (editMode) Text("Ține apăsat pe o pictogramă", color = Mint, fontSize = 10.sp)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(columns), modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(pinnedApps, key = { it.packageName }) { app ->
-                            HomeAppIcon(app, editMode, onClick = { launchPackage(context, app.packageName) }, onLongClick = { selectedApp = app })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        repeat(pages.size) { index ->
+                            Box(Modifier.padding(4.dp).size(if (pager.currentPage == index) 8.dp else 6.dp)
+                                .clip(CircleShape).background(if (pager.currentPage == index) PixelAccent else PixelMuted.copy(alpha = .55f)))
+                        }
+                        if (editMode) {
+                            IconButton(onClick = { savePages(pages + listOf(emptyList())) }) { Icon(Icons.Default.Add, "Adaugă pagină", tint = PixelText) }
                         }
                     }
-                    Surface(color = Color(0xCC293537), shape = RoundedCornerShape(30.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                        Row(Modifier.padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            DockButton("Telefon", Icons.Default.Phone) { launchPackage(context, "com.google.android.dialer") }
-                            DockButton("Hărți", Icons.Default.Map) { launchPackage(context, "com.google.android.apps.maps") }
-                            DockButton("Aplicații", Icons.Default.Apps) { drawerOpen = true }
-                            DockButton("Widgeturi", Icons.Default.Widgets) { editMode = true; onAddWidget() }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xAA292631)).padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        dock.forEach { pkg ->
+                            val app = appByPackage[pkg]
+                            if (app != null) {
+                                Column(Modifier.weight(1f).clickable { launchApp(context, pkg) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(42.dp))
+                                }
+                            }
+                        }
+                        if (editMode) IconButton(onClick = { drawer = true }) { Icon(Icons.Default.Add, "Adaugă în dock", tint = PixelText) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xE6F0EDF4)).clickable { drawer = true }
+                        .padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Search, null, tint = Color(0xFF49454F))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Caută aplicații", color = Color(0xFF49454F), fontSize = 15.sp)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Default.Apps, null, tint = Color(0xFF49454F))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (editMode) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextButton(onClick = onAddWidget) { Icon(Icons.Default.Widgets, null); Text("Widgeturi") }
+                            TextButton(onClick = { wallpaperDialog = true }) { Icon(Icons.Default.Wallpaper, null); Text("Wallpaper") }
+                            TextButton(onClick = { drawer = true }) { Icon(Icons.Default.Add, null); Text("Aplicații") }
+                            TextButton(onClick = { editMode = false }) { Icon(Icons.Default.Close, null); Text("Gata") }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            IconButton(onClick = { editMode = true }) { Icon(Icons.Default.Edit, "Personalizează", tint = PixelMuted) }
+                            IconButton(onClick = { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }) { Icon(Icons.Default.Settings, "Setări", tint = PixelMuted) }
                         }
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { drawerOpen = false; query = "" }) { Icon(Icons.Default.ArrowBack, "Înapoi", tint = Ink) }
-                        Text("Toate aplicațiile", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = { drawer = false; search = "" }) { Icon(Icons.Default.ArrowBack, "Înapoi", tint = PixelText) }
+                        Text("Toate aplicațiile", color = PixelText, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                     }
-                    Surface(color = SurfaceGlass, shape = RoundedCornerShape(30.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CalendarMonth, null, tint = Subtle)
-                            Spacer(Modifier.width(10.dp))
-                            BasicTextField(value = query, onValueChange = { query = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 16.sp),
-                                decorationBox = { inner -> if (query.isEmpty()) Text("Caută aplicații", color = Subtle); inner() }, modifier = Modifier.fillMaxWidth())
-                        }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xE6F0EDF4)).padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Search, null, tint = Color(0xFF49454F))
+                        Spacer(Modifier.width(10.dp))
+                        BasicTextField(value = search, onValueChange = { search = it }, singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFF201D24), fontSize = 16.sp),
+                            decorationBox = { inner -> if (search.isEmpty()) Text("Caută aplicații", color = Color(0xFF49454F)); inner() },
+                            modifier = Modifier.fillMaxWidth())
                     }
-                    Spacer(Modifier.height(12.dp))
-                    LazyVerticalGrid(columns = GridCells.Fixed(columns), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(filtered, key = { it.packageName }) { app ->
+                    Spacer(Modifier.height(14.dp))
+                    LazyVerticalGrid(columns = GridCells.Fixed(5), modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(drawerApps, key = { it.packageName }) { app ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                HomeAppIcon(app, false, onClick = {
-                                    if (editMode && app.packageName !in pinned) persistPinned(pinned + app.packageName)
-                                    else launchPackage(context, app.packageName)
-                                }, onLongClick = { selectedApp = app })
-                                if (editMode && app.packageName !in pinned) {
-                                    TextButton(onClick = { persistPinned(pinned + app.packageName) }) { Icon(Icons.Default.Add, null); Text("Adaugă", fontSize = 10.sp) }
+                                Box {
+                                    Column(Modifier.clickable { if (editMode) addToHome(app.packageName) else launchApp(context, app.packageName) },
+                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Image(bitmap = iconBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(48.dp))
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(app.label, color = PixelText, fontSize = 10.sp, maxLines = 2, textAlign = TextAlign.Center)
+                                    }
+                                    if (editMode) IconButton(onClick = {
+                                        if (dock.size < 5 && app.packageName !in dock) saveDock(dock + app.packageName)
+                                        else addToHome(app.packageName)
+                                    }, modifier = Modifier.align(Alignment.TopEnd).size(24.dp)) {
+                                        Icon(Icons.Default.Add, "Adaugă", tint = PixelAccent, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
                     }
+                    TextButton(onClick = { editMode = !editMode }) { Text(if (editMode) "Termină editarea" else "Adaugă aplicații pe ecran") }
                 }
             }
         }
 
-        selectedApp?.let { app ->
+        selected?.let { app ->
             AlertDialog(
-                onDismissRequest = { selectedApp = null },
+                onDismissRequest = { selected = null },
                 title = { Text(app.label) },
-                text = { Text("Gestionează pictograma de pe ecranul principal.") },
+                text = { Text("Alege ce vrei să faci cu pictograma.") },
                 confirmButton = {
                     TextButton(onClick = {
-                        val index = pinned.indexOf(app.packageName)
-                        if (index > 0) persistPinned(pinned.toMutableList().also { val item = it.removeAt(index); it.add(index - 1, item) })
-                        selectedApp = null
-                    }) { Icon(Icons.Default.ArrowBack, null); Text("Mută stânga") }
+                        val page = pager.currentPage
+                        savePages(pages.mapIndexed { i, list -> if (i == page) list.filterNot { it == app.packageName } else list })
+                        selected = null
+                    }) { Icon(Icons.Default.Remove, null); Text("Elimină") }
                 },
                 dismissButton = {
-                    Row {
-                        TextButton(onClick = {
-                            val index = pinned.indexOf(app.packageName)
-                            if (index >= 0 && index < pinned.lastIndex) persistPinned(pinned.toMutableList().also { val item = it.removeAt(index); it.add(index + 1, item) })
-                            selectedApp = null
-                        }) { Icon(Icons.Default.ArrowForward, null); Text("Dreapta") }
-                        TextButton(onClick = { persistPinned(pinned.filterNot { it == app.packageName }); selectedApp = null }) { Icon(Icons.Default.Remove, null); Text("Elimină") }
-                    }
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}")))
+                        selected = null
+                    }) { Icon(Icons.Default.Info, null); Text("Detalii aplicație") }
                 }
             )
         }
-    }
-}
-
-@Composable
-private fun RideAppButton(name: String, pkg: String, context: Context, modifier: Modifier = Modifier) {
-    Button(onClick = {
-        if (!launchPackage(context, pkg)) android.widget.Toast.makeText(context, "$name nu este instalată.", android.widget.Toast.LENGTH_SHORT).show()
-    }, modifier = modifier, colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF092C20)), contentPadding = PaddingValues(vertical = 11.dp)) {
-        Text(name, fontWeight = FontWeight.Bold)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HomeAppIcon(app: LauncherApp, editMode: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(bitmap = drawableBitmap(app.icon), contentDescription = app.label, modifier = Modifier.size(50.dp))
-        Spacer(Modifier.height(5.dp))
-        Text(app.label, color = Ink, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
-        if (editMode) Text("⋮", color = Mint, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun DockButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = Mint)
-            Text(label, color = Ink, fontSize = 9.sp)
+        if (wallpaperDialog) {
+            AlertDialog(onDismissRequest = { wallpaperDialog = false },
+                title = { Text("Wallpaper") },
+                text = { Text("Alege o imagine din galerie. Aceasta va fi setată ca fundal al ecranului principal și al sistemului.") },
+                confirmButton = { TextButton(onClick = { wallpaperDialog = false; wallpaperPicker.launch("image/*") }) { Text("Alege imagine") } },
+                dismissButton = { TextButton(onClick = { wallpaperDialog = false }) { Text("Anulează") } })
         }
     }
 }
 
-private fun drawableBitmap(drawable: Drawable): androidx.compose.ui.graphics.ImageBitmap {
-    val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) drawable.bitmap else {
-        val width = drawable.intrinsicWidth.coerceAtLeast(1)
-        val height = drawable.intrinsicHeight.coerceAtLeast(1)
-        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-            val canvas = Canvas(it)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-        }
-    }
-    return bitmap.asImageBitmap()
-}
-
-private fun loadLauncherApps(context: Context): List<LauncherApp> {
+private fun loadApps(context: Context): List<LauncherApp> {
     val pm = context.packageManager
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val resolved = if (Build.VERSION.SDK_INT >= 33) pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
@@ -381,17 +436,30 @@ private fun loadLauncherApps(context: Context): List<LauncherApp> {
     return resolved.mapNotNull { info ->
         val activity = info.activityInfo ?: return@mapNotNull null
         LauncherApp(info.loadLabel(pm).toString(), activity.packageName, info.loadIcon(pm))
-    }.distinctBy { it.packageName }
+    }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
 }
 
-private fun defaultPinned(apps: List<LauncherApp>): List<String> {
-    val preferred = listOf("com.ubercab.driver", "ee.mtakso.driver", "com.waze", "com.google.android.apps.maps")
+private fun defaultHomePage(apps: List<LauncherApp>): List<String> {
+    val preferred = listOf("com.ubercab.driver", "ee.mtakso.driver", "com.waze", "com.google.android.apps.maps",
+        "com.google.android.dialer", "com.google.android.apps.messaging", "com.android.chrome")
     return preferred.filter { pkg -> apps.any { it.packageName == pkg } }
 }
 
-private fun launchPackage(context: Context, packageName: String): Boolean {
-    val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+private fun launchApp(context: Context, pkg: String) {
+    val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
-    return true
+}
+
+private fun iconBitmap(drawable: Drawable): androidx.compose.ui.graphics.ImageBitmap {
+    val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) drawable.bitmap else {
+        val width = drawable.intrinsicWidth.coerceAtLeast(1)
+        val height = drawable.intrinsicHeight.coerceAtLeast(1)
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, canvas.width, canvas.height)
+            drawable.draw(canvas)
+        }
+    }
+    return bitmap.asImageBitmap()
 }

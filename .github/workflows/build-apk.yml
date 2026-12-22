@@ -24,8 +24,6 @@ jobs:
         uses: android-actions/setup-android@v3
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
-      - name: Install Android 37 SDK
-        run: sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
       - name: Configure RidePulse package and branding
         working-directory: launcher3
         run: |

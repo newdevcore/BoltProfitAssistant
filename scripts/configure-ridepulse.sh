@@ -160,6 +160,7 @@ for source_file in list(launcher.rglob("*.kt")) + list(launcher.rglob("*.java"))
     text = source_file.read_text(errors="ignore")
     def replace_literal(match):
         value = re.sub(r'(?i)\bLawnchair\b|\bLauncher3\b', 'RidePulse', match.group(1))
+        value = value.replace("lawnchair://", "ridepulse://")
         return '"' + value + '"'
     updated = re.sub(r'"([^"\n]*)"', replace_literal, text)
     if updated != text:

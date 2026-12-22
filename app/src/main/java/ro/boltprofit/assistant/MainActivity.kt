@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.*
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -236,8 +237,10 @@ private fun PixelLauncher(
     }
 
     LaunchedEffect(Unit) { while (true) { clock = Date(); delay(1000) } }
+    val launcherColors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicDarkColorScheme(context)
+        else darkColorScheme(primary = PixelAccent, onPrimary = Color(0xFF381E72), background = Color.Black, surface = PixelPanel, onSurface = PixelText)
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = PixelAccent, onPrimary = Color(0xFF381E72), background = Color.Black, surface = PixelPanel, onSurface = PixelText)) {
+    MaterialTheme(colorScheme = launcherColors) {
         Box(Modifier.fillMaxSize()) {
             key(wallpaperRefresh) {
                 AndroidView(
@@ -416,6 +419,16 @@ private fun PixelLauncher(
                             TextButton(onClick = { wallpaperDialog = true }) { Icon(Icons.Default.Wallpaper, null); Text("Wallpaper") }
                             TextButton(onClick = { drawer = true }) { Icon(Icons.Default.Add, null); Text("Aplicații") }
                             TextButton(onClick = { editMode = false }) { Icon(Icons.Default.Close, null); Text("Gata") }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Coloane", color = PixelMuted, fontSize = 12.sp)
+                            IconButton(onClick = { columns = (columns - 1).coerceAtLeast(3); prefs.edit().putInt(KEY_COLUMNS, columns).apply() }) {
+                                Icon(Icons.Default.Remove, "Mai puține coloane", tint = PixelText)
+                            }
+                            Text("$columns", color = PixelText, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = { columns = (columns + 1).coerceAtMost(6); prefs.edit().putInt(KEY_COLUMNS, columns).apply() }) {
+                                Icon(Icons.Default.Add, "Mai multe coloane", tint = PixelText)
+                            }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

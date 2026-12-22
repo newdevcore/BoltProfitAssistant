@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 
 object RidePulseIntents {
@@ -14,7 +13,7 @@ object RidePulseIntents {
     const val BOLT = "ee.mtakso.driver"
     const val WAZE = "com.waze"
 
-    enum class TripleTilingResult { UNSUPPORTED_ON_STANDARD_ANDROID, FREEFORM_DISABLED, APP_MISSING, FAILED }
+    enum class TripleTilingResult { UNSUPPORTED_ON_STANDARD_ANDROID, APP_MISSING }
 
     fun launch(context: Context, packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
@@ -34,14 +33,13 @@ object RidePulseIntents {
      */
     fun launchTripleTiling(activity: Activity): TripleTilingResult {
         val packages = listOf(UBER, BOLT, WAZE)
-        if (packages.any { activity.packageManager.getLaunchIntentForPackage(it) == null }) {
-            return TripleTilingResult.APP_MISSING
+        return if (packages.any { activity.packageManager.getLaunchIntentForPackage(it) == null }) {
+            TripleTilingResult.APP_MISSING
+        } else {
+            // Standard Android/Pixel split-screen has two stages only. Do not send three
+            // freeform bounds that the window manager is free to ignore.
+            TripleTilingResult.UNSUPPORTED_ON_STANDARD_ANDROID
         }
-        val freeform = try {
-            Settings.Global.getInt(activity.contentResolver, "enable_freeform_support", 0) == 1
-        } catch (_: Exception) { false }
-        return if (freeform) TripleTilingResult.FAILED
-        else TripleTilingResult.UNSUPPORTED_ON_STANDARD_ANDROID
     }
 
     private fun launchSplit(activity: Activity, primaryPackage: String, secondaryPackage: String): Boolean {

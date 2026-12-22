@@ -84,6 +84,27 @@ object RidePulseState {
         ))
     }
 
+    fun setPlatformOnline(provider: String) {
+        publish(mutable.value.copy(
+            phase = RidePulsePhase.IDLE_MULTI_APP,
+            activeProvider = provider,
+            needsOfflineProvider = if (provider == "UBER") "BOLT" else "UBER",
+            activeNetLeiPerKm = 0.0
+        ))
+    }
+
+    fun setPlatformOffline(provider: String) {
+        val current = mutable.value
+        if (current.activeProvider == null || current.activeProvider == provider) {
+            publish(current.copy(
+                phase = RidePulsePhase.OFF_SHIFT,
+                activeProvider = null,
+                needsOfflineProvider = null,
+                activeNetLeiPerKm = 0.0
+            ))
+        }
+    }
+
     fun tripAccepted(provider: String, netLeiPerKm: Double? = null) {
         val other = if (provider == "UBER") "BOLT" else "UBER"
         publish(mutable.value.copy(

@@ -20,6 +20,15 @@ replacements = {
 for old, new in replacements.items():
     build = build.replace(old, new)
 
+# Licensee must recognize the upstream Android SDK and ML Kit terms introduced by RidePulse.
+license_marker = "    allow(SpdxId.GPL_20_or_later)"
+license_additions = """    allowUrl("https://developer.android.com/studio/terms.html")
+    allowUrl("https://developers.google.com/ml-kit/terms")"""
+if "developers.google.com/ml-kit/terms" not in build:
+    if license_marker not in build:
+        raise SystemExit("Could not locate Licensee configuration")
+    build = build.replace(license_marker, license_marker + "\\n" + license_additions, 1)
+
 source_marker = "kotlin.directories.addAll('src', 'src_plugins', 'compose/facade/core', 'compose/facade/enabled', 'compose/features')"
 source_additions = """kotlin.directories.addAll('../app/src/main/java')
             java.srcDirs += '../app/src/main/java'

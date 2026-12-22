@@ -1,6 +1,10 @@
 package ro.boltprofit.assistant.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
@@ -33,6 +37,11 @@ class BoltAccessibilityService : AccessibilityService() {
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
+    private var pendingFareLei: Double = 0.0
+    private var pendingNetLeiPerKm: Double = 0.0
+    private val incidentScreenshotReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { captureIncidentScreenshot() }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var decisionTimeout: Runnable? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -42,6 +51,13 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         ocr = OcrEngine()
+        RidePulseState.initialize(this)
+        ContextCompat.registerReceiver(
+            this,
+            incidentScreenshotReceiver,
+            android.content.IntentFilter(ACTION_CAPTURE_INCIDENT_SCREENSHOT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         Log.i(TAG, "Accessibility service connected; targets=$SUPPORTED_PACKAGES")
     }
 
@@ -68,6 +84,7 @@ class BoltAccessibilityService : AccessibilityService() {
         if (matchingDriverWindow) collectText(activeRoot, windowText)
         activeRoot?.recycle()
         val combinedText = "$eventText\n$windowText"
+        updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
         parseOffer(eventPlatform, combinedText)?.let {
             handleOffer(eventPlatform, it, combinedText)
@@ -194,6 +211,8 @@ class BoltAccessibilityService : AccessibilityService() {
             excellentLeiPerKm = prefs.getString("excellent", "3.0")?.toDoubleOrNull() ?: 3.0
         )
         val analysis = RideCalculator.calculate(offer, costs)
+        pendingFareLei = offer.fareLei
+        pendingNetLeiPerKm = analysis.netLeiPerKm
         OfferOverlay.show(this, offer, rawText, costs, platform)
 
         scope.launch {
@@ -248,8 +267,8 @@ class BoltAccessibilityService : AccessibilityService() {
         when {
             rejected -> updateDecision(id, "REFUZATĂ")
             accepted || acceptedScreen -> {
+                RidePulseState.tripAccepted(platform, pendingNetLeiPerKm)
                 updateDecision(id, "ACCEPTATĂ")
-                RidePulseState.tripAccepted(platform)
             }
             expired -> updateDecision(id, "NEACCEPTATĂ")
         }
@@ -274,8 +293,13 @@ class BoltAccessibilityService : AccessibilityService() {
     private fun updateDecision(id: Long, status: String) {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
+        if (status == "ACCEPTATĂ" && pendingFareLei > 0.0) {
+            RidePulseState.addEarnings(pendingFareLei)
+        }
         pendingOfferId = null
         pendingPlatform = null
+        pendingFareLei = 0.0
+        pendingNetLeiPerKm = 0.0
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -283,6 +307,50 @@ class BoltAccessibilityService : AccessibilityService() {
                 Log.e(TAG, "Could not update offer decision", e)
             }
         }
+    }
+
+    private fun updateRidePhaseFromText(platform: String, rawText: String) {
+        val text = rawText.lowercase(Locale.ROOT)
+            .replace("ă", "a").replace("â", "a").replace("î", "i")
+            .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+        when {
+            listOf("cursa in desfasurare", "trip in progress", "trip started", "pasager la bord", "incepe cursa", "start trip").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
+            listOf("cursa finalizata", "trip completed", "ride completed", "pasagerul a coborat", "finish trip").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP, platform)
+            listOf("in drum spre pasager", "navigate to pickup", "en route to pickup", "mergi la pasager").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.PICKUP_EN_ROUTE, platform)
+        }
+    }
+
+    private fun captureIncidentScreenshot() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            Log.w(TAG, "Incident screenshots require Android 11 or newer")
+            return
+        }
+        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                val hardware = screenshot.hardwareBuffer
+                val wrapped = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                hardware.close()
+                wrapped?.recycle()
+                if (bitmap == null) return
+                try {
+                    val dir = ro.boltprofit.assistant.incident.IncidentVaultManager.createIncidentDirectory(this@BoltAccessibilityService)
+                    val file = java.io.File(dir, "incident-screen.jpg")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    Log.i(TAG, "Incident screenshot saved: ${file.name}")
+                } catch (error: Exception) {
+                    Log.e(TAG, "Could not save incident screenshot", error)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            override fun onFailure(errorCode: Int) {
+                Log.w(TAG, "Incident screenshot failed: $errorCode")
+            }
+        })
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
@@ -297,6 +365,7 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         if (::ocr.isInitialized) ocr.close()
+        try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
         worker.shutdown()
         super.onDestroy()
     }
@@ -308,6 +377,7 @@ class BoltAccessibilityService : AccessibilityService() {
         const val PLATFORM_UBER = "UBER"
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
+        const val ACTION_CAPTURE_INCIDENT_SCREENSHOT = "ro.boltprofit.assistant.action.CAPTURE_INCIDENT_SCREENSHOT"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 700L
         private const val DUPLICATE_WINDOW_MS = 12000L

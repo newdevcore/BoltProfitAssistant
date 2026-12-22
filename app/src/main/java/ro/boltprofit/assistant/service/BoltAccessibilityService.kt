@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
 import ro.boltprofit.assistant.core.RideCalculator

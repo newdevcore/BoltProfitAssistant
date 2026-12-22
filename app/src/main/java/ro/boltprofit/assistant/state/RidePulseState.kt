@@ -94,15 +94,12 @@ object RidePulseState {
     }
 
     fun setPlatformOffline(provider: String) {
-        val current = mutable.value
-        if (current.activeProvider == null || current.activeProvider == provider) {
-            publish(current.copy(
-                phase = RidePulsePhase.OFF_SHIFT,
-                activeProvider = null,
-                needsOfflineProvider = null,
-                activeNetLeiPerKm = 0.0
-            ))
-        }
+        publish(mutable.value.copy(
+            phase = RidePulsePhase.OFF_SHIFT,
+            activeProvider = null,
+            needsOfflineProvider = null,
+            activeNetLeiPerKm = 0.0
+        ))
     }
 
     fun tripAccepted(provider: String, netLeiPerKm: Double? = null) {

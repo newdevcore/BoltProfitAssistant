@@ -1,47 +1,44 @@
 # RidePulse Launcher
 
-RidePulse is migrating from a custom Compose prototype to a real Launcher3-based Android home app.
+RidePulse is an Android HOME launcher with a native ridesharing assistant for Uber and Bolt drivers.
 
-## Launcher foundation
+## Launcher
 
-The new launcher source is pinned in the `launcher3` Git submodule:
-- Upstream: [Lawnchair Launcher](https://github.com/LawnchairLauncher/lawnchair)
-- Branch: `16-dev`
-- Base: Android Open Source Project Launcher3 (Android 16)
-- Official AOSP source: https://android.googlesource.com/platform/packages/apps/Launcher3
+The home app is built on Android Open Source Project Launcher3 with an open-source Pixel-style customization layer. It retains the normal launcher workspace, app drawer, dock, folders, widgets, wallpaper picker, gestures and launcher settings.
 
-Lawnchair is an open-source Launcher3 derivative that ports Pixel Launcher-style behavior and adds customization. It is not Google's proprietary Pixel Launcher source. Its existing launcher architecture replaces the hand-built Compose home screen as the target foundation.
+The build applies RidePulse branding to the visible app name, icon, onboarding/settings strings and driver surfaces. Upstream license and copyright notices are retained.
 
-## Open in Android Studio
+## Build
 
-Initialize the pinned source tree:
+    git clone --recurse-submodules https://github.com/newdevcore/BoltProfitAssistant.git
+    cd BoltProfitAssistant
+    git submodule update --init --recursive
 
-```bash
-git clone --recurse-submodules https://github.com/newdevcore/BoltProfitAssistant.git
-cd BoltProfitAssistant
-git submodule update --init --recursive
-```
+Open the launcher3 directory in Android Studio or use the GitHub Actions workflow. The current build uses JDK 21 and Android 16 / API 37.
 
-Open the `launcher3` directory as the Android Studio project. The upstream project currently targets Android 16 / API 37 and uses JDK 21.
+## RidePulse driver tools
 
-The GitHub Actions workflow builds the `Lawnchair + Quickstep + GitHub + Debug` variant, applies RidePulse package branding, and uploads the APK artifact.
+The launcher APK includes the RidePulse driver modules:
 
-## RidePulse driver-assistant modules
+- Uber/Bolt accessibility event detection and ML Kit OCR for offer cards.
+- Fare analysis using pickup distance, trip distance, fuel, Bolt commission, weekly/monthly fixed costs, net lei/km and net lei/hour when both pickup and trip ETAs are available.
+- Offer history stored in Room.
+- A RidePulse driver dashboard available from the app drawer.
+- A resizable home-screen widget with shift phase, paid/deadhead kilometres, accepted offer value and direct Uber/Bolt/Waze launch actions.
+- Split-screen launch presets and an assisted offline-switch reminder. The driver must still set the other platform Offline manually.
+- Foreground GPS telemetry, paid/deadhead distance accounting, estimated fuel cost and persisted location/time profitability samples for hotspot insights.
+- Configurable fuel consumption, fuel price, Bolt commission, other costs, fleet/contract costs, rent and profitability thresholds.
+- Passenger privacy action that stops GPS telemetry and hides the offer overlay; it does not silently suppress third-party notifications.
+- Quick replies copied to the clipboard. Messages are not sent automatically.
+- Incident evidence: user-started visible audio recording, consent-based screen recording, Accessibility screenshot capture, GPS metadata and ZIP export.
 
-The existing `app` module contains the earlier RidePulse implementation and service prototypes:
-- Uber/Bolt offer recognition and local offer profitability calculations.
-- Assisted multi-app reminder after recognized trip acceptance (manual Offline action in the provider app).
-- Local hotspot aggregation engine.
-- Foreground GPS telemetry service for paid vs deadhead distance.
-- Local incident metadata vault and explicitly user-started, visible audio recording service.
-- Android notification listener declaration; it does not suppress notifications.
+## Important limits
 
-These RidePulse-specific components still need to be migrated into the Launcher3 application and exposed through launcher-native surfaces (for example, a RidePulse widget/shortcut and settings). The launcher foundation build is separate from that integration work.
+- Android does not expose a supported public API to force Uber or Bolt Offline. RidePulse opens the other app and provides an assisted reminder; it does not auto-tap third-party UI.
+- Split-screen availability and app placement depend on the Android version, device and the provider apps.
+- Incident video currently records the phone display, not a road-facing dashcam. Screenshot capture requires the RidePulse accessibility service to be enabled.
+- GPS totals depend on accurate trip-phase signals. Verify Uber/Bolt trip-start/end detection on the installed app versions before relying on distance or hotspot analytics.
+- Hotspot values are estimates derived from accepted offer economics during paid GPS segments, not verified platform demand or actual completed-trip revenue.
+- Full privileged Pixel Recents integration is not available to ordinary third-party HOME apps on every device.
 
-## Platform limits
-
-- Android does not expose a supported public API to force a driver app offline. RidePulse can open the other app and display an assisted reminder; it cannot auto-tap third-party UI.
-- Full Pixel Quickstep/Recents integration requires privileged/system-level access on many devices. A normal third-party HOME app cannot reproduce every privileged Pixel Launcher behavior.
-- GPS categorization depends on accurate trip phase signals. Verify Uber/Bolt trip-start/end states before relying on paid/deadhead totals.
-- Incident audio remains visible and user-started. Covert capture and hidden rolling microphone buffers are not implemented.
-- Android notification-listener access does not permit silently hiding all third-party notifications.
+The branch is still undergoing CI and physical-device validation. A successful CI build does not replace testing on the target Pixel 6.

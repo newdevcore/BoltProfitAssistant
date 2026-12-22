@@ -12,7 +12,7 @@ data class RideOffer(
     val pickupDurationMinutes: Int? = null
 ) {
     val totalDurationMinutes: Int
-        get() = (pickupDurationMinutes ?: 0) + (durationMinutes ?: 0)
+        get() = if (pickupDurationMinutes != null && durationMinutes != null) pickupDurationMinutes + durationMinutes else 0
 }
 
 data class VehicleCosts(

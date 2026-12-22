@@ -120,6 +120,16 @@ class RidePulseDashboardActivity : ComponentActivity() {
         toast("Monitorizarea GPS a pornit.")
     }
 
+    private fun stopLocationService() {
+        startService(Intent(this, LocationTelemetryService::class.java).setAction(LocationTelemetryService.ACTION_STOP))
+        toast("Monitorizarea GPS a fost oprită.")
+    }
+
+    private fun finishShift() {
+        RidePulseState.setPhase(RidePulsePhase.OFF_SHIFT)
+        stopLocationService()
+    }
+
     private fun hasLocationPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -275,11 +285,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.DEADHEAD_RETURN) }) { Text("În gol") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { RidePulseState.setPhase(RidePulsePhase.OFF_SHIFT) }) { Text("Încheie tura") }
+                            OutlinedButton(onClick = { activity.finishShift() }) { Text("Încheie tura") }
                             OutlinedButton(onClick = { activity.enablePrivacyMode() }) { Text("Mod confidențial") }
                         }
                         Button(onClick = { activity.requestLocation() }, modifier = Modifier.fillMaxWidth()) {
                             Text("Pornește monitorizarea GPS")
+                        }
+                        OutlinedButton(onClick = { activity.stopLocationService() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Oprește monitorizarea GPS")
                         }
                     }
                 }

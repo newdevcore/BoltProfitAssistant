@@ -242,7 +242,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
     private fun loadQuickMessages(): List<String> {
         val raw = getSharedPreferences("ridepulse_quick_messages", MODE_PRIVATE)
             .getString("messages", null)
-        return raw?.replace("\\\\n", "\\n")?.split("\\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
+        return raw?.replace("\\n", "\n")?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?: listOf(
                 "Bună ziua! Ajung la punctul de preluare în câteva minute.",
                 "Sunt la punctul de preluare. Vă rog să verificați locația.",
@@ -252,7 +252,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
 
     private fun saveQuickMessages(messages: List<String>) {
         getSharedPreferences("ridepulse_quick_messages", MODE_PRIVATE).edit()
-            .putString("messages", messages.joinToString("\\n"))
+            .putString("messages", messages.joinToString("\n"))
             .apply()
     }
 

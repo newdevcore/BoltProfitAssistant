@@ -143,6 +143,18 @@ if "ro.boltprofit.assistant.widget.RidePulseWidgetProvider" not in manifest:
     manifest = manifest.replace("    </application>", components + "    </application>")
 manifest_path.write_text(manifest)
 
+# Disable the upstream live-information endpoint; RidePulse does not use that service.
+config_file = launcher / "lawnchair" / "res" / "values" / "config.xml"
+if config_file.exists():
+    config_text = config_file.read_text()
+    config_text = re.sub(
+        r'(<string name="config_default_live_information_endpoint"[^>]*>).*?(</string>)',
+        r'\\1\\2',
+        config_text,
+        flags=re.DOTALL,
+    )
+    config_file.write_text(config_text)
+
 # Replace the visible product name in resource text, without renaming resource IDs or legal notices.
 for strings_file in launcher.rglob("strings.xml"):
     text = strings_file.read_text(errors="ignore")

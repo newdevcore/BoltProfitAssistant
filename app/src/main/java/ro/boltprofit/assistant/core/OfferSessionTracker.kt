@@ -167,15 +167,13 @@ class OfferSessionTracker(
             .replace(Regex("[^a-z0-9 ]"), " ")
             .trim()
             .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { token ->
-                when (token) {
-                    "strada", "str" -> "str"
-                    "soseaua", "sos" -> "sos"
-                    "bulevardul", "bulevard", "bd" -> "bd"
-                    else -> token
-                }
+            .filter { token ->
+                token.isNotBlank() && token !in setOf(
+                    "strada", "str", "soseaua", "sos",
+                    "bulevardul", "bulevard", "bd"
+                )
             }
+            .joinToString(" ")
 
     companion object {
         const val DEFAULT_CLEAR_AFTER_MISSES = 3

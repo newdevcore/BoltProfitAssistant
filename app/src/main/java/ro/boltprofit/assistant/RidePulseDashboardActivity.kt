@@ -337,6 +337,9 @@ class RidePulseDashboardActivity : ComponentActivity() {
         val snapshot by RidePulseState.snapshot.collectAsState()
         val ridesFlow: Flow<List<RideRecord>> = remember { AppDatabase.get(activity).rideDao().observeAll() }
         val rides by ridesFlow.collectAsState(initial = emptyList())
+        val tripSessionsFlow = remember { AppDatabase.get(activity).rideDao().observeTripSessions() }
+        val tripSessions by tripSessionsFlow.collectAsState(initial = emptyList())
+        val tripSessionByRide = remember(tripSessions) { tripSessions.associateBy { it.rideRecordId } }
         val hotspotFlow: Flow<List<HotspotSampleEntity>> = remember { AppDatabase.get(activity).rideDao().observeHotspotSamples() }
         val hotspotSamples by hotspotFlow.collectAsState(initial = emptyList())
         var selectedPage by remember { mutableStateOf(0) }
@@ -582,6 +585,9 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                             Column(Modifier.weight(1f)) {
                                                 Text("${ride.platform}  ·  ${ride.decisionStatus}", color = white, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                                                 Text(String.format(Locale("ro", "RO"), "%.1f km · %.2f lei/km", ride.totalKm, ride.netLeiPerKm), color = muted, style = MaterialTheme.typography.bodySmall)
+                                                tripSessionByRide[ride.id]?.let { session ->
+                                                    Text("${session.tripCode} · ${session.status}", color = accent, style = MaterialTheme.typography.labelSmall)
+                                                }
                                             }
                                             Text(String.format(Locale("ro", "RO"), "%.2f lei", ride.fareLei), color = accent, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                         }

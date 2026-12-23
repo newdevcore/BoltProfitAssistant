@@ -576,13 +576,12 @@ class BoltAccessibilityService : AccessibilityService() {
             }
             return
         }
-        // Fare + platform + service + exclusivity are stable across accessibility/OCR snapshots.
-        // Distances and addresses are deliberately excluded because OCR may read map labels.
+        // Stable identity across OCR snapshots: distances frequently change between
+        // partial/full frames and must never turn the same visible offer into a new ride.
+        // Route fields are merged into the existing pending row below instead.
         val fingerprint = listOf(
             platform,
             String.format(Locale.US, "%.2f", offer.fareLei),
-            String.format(Locale.US, "%.1f", offer.pickupKm ?: -1.0),
-            String.format(Locale.US, "%.1f", offer.tripKm ?: -1.0),
             offer.serviceType,
             "exclusive=${offer.isExclusive}"
         ).joinToString("|")
@@ -891,9 +890,9 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
         private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
         private const val SCREEN_SCAN_INTERVAL_MS = 1000L
-        private const val PENDING_OFFER_REFINE_WINDOW_MS = 12000L
+        private const val PENDING_OFFER_REFINE_WINDOW_MS = 45000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
-        private const val DUPLICATE_WINDOW_MS = 12000L
+        private const val DUPLICATE_WINDOW_MS = 45000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L
         private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L

@@ -24,7 +24,7 @@ class OfferSessionTracker(
     fun observeOffer(offer: RideOffer): Result {
         consecutiveMisses = 0
 
-        if (closedOffers.any { sameOffer(it, offer) }) {
+        if (closedOffers.any { sameClosedOffer(it, offer) }) {
             return Result.SUPPRESSED
         }
 
@@ -73,6 +73,20 @@ class OfferSessionTracker(
             closedOffers.addLast(offer)
             while (closedOffers.size > maxClosedOffers) closedOffers.removeFirst()
         }
+    }
+
+    // A closed offer is suppressed only when both observations contain enough
+    // route evidence to distinguish it from another ride with the same fare.
+    // Fare/category alone are deliberately never considered a unique identity.
+    private fun sameClosedOffer(a: RideOffer, b: RideOffer): Boolean {
+        fun evidence(offer: RideOffer): Int =
+            (if (offer.pickupKm != null) 1 else 0) +
+                (if (offer.tripKm != null) 1 else 0) +
+                (if (offer.pickupDurationMinutes != null) 1 else 0) +
+                (if (offer.durationMinutes != null) 1 else 0) +
+                (if (!offer.pickupAddress.isNullOrBlank()) 1 else 0) +
+                (if (!offer.destination.isNullOrBlank()) 1 else 0)
+        return evidence(a) >= 2 && evidence(b) >= 2 && sameOffer(a, b)
     }
 
     private fun sameOffer(a: RideOffer, b: RideOffer): Boolean {

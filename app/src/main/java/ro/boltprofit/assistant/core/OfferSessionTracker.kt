@@ -136,8 +136,8 @@ class OfferSessionTracker(
         tripKm = b.tripKm ?: a.tripKm,
         pickupDurationMinutes = b.pickupDurationMinutes ?: a.pickupDurationMinutes,
         durationMinutes = b.durationMinutes ?: a.durationMinutes,
-        pickupAddress = b.pickupAddress ?: a.pickupAddress,
-        destination = b.destination ?: a.destination,
+        pickupAddress = if (a.pickupAddress.isNullOrBlank()) b.pickupAddress else a.pickupAddress,
+        destination = if (a.destination.isNullOrBlank()) b.destination else a.destination,
         serviceType = if (b.serviceType != "STANDARD") b.serviceType else a.serviceType
     )
 

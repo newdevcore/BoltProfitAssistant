@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Route
@@ -73,11 +75,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import ro.boltprofit.assistant.core.RideInsights
 import ro.boltprofit.assistant.data.AppDatabase
 import ro.boltprofit.assistant.data.HotspotSampleEntity
 import ro.boltprofit.assistant.data.RideRecord
+import ro.boltprofit.assistant.data.TripRecorderSessionEntity
 import ro.boltprofit.assistant.incident.IncidentVaultManager
 import ro.boltprofit.assistant.launcher.RidePulseIntents
 import ro.boltprofit.assistant.radar.HotspotEngine
@@ -86,6 +92,7 @@ import ro.boltprofit.assistant.service.BoltAccessibilityService
 import ro.boltprofit.assistant.service.IncidentAudioService
 import ro.boltprofit.assistant.service.IncidentVideoService
 import ro.boltprofit.assistant.service.LocationTelemetryService
+import ro.boltprofit.assistant.service.TripRecorderService
 import ro.boltprofit.assistant.service.OfferOverlay
 import ro.boltprofit.assistant.state.RidePulsePhase
 import ro.boltprofit.assistant.state.RidePulseState
@@ -140,6 +147,66 @@ class RidePulseDashboardActivity : ComponentActivity() {
             ACTION_OPEN_BOLT -> RidePulseIntents.launch(this, RidePulseIntents.BOLT)
             ACTION_OPEN_WAZE -> RidePulseIntents.launch(this, RidePulseIntents.WAZE)
         }
+    }
+
+    private fun armTripRecorderAfterConsent() {
+        val required = arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.ACCESS_FINE_LOCATION)
+        val missing = required.filter {
+            ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            requestTripRecorderPermissions.launch(missing.toTypedArray())
+            return
+        }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val dao = AppDatabase.get(this@RidePulseDashboardActivity).rideDao()
+                val ride = dao.latestAcceptedRide() ?: return@withContext null
+                val pickup = ride.pickupAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
+                val destination = ride.destinationAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
+                val now = System.currentTimeMillis()
+                val sessionId = dao.insertTripSession(
+                    TripRecorderSessionEntity(
+                        rideRecordId = ride.id,
+                        tripCode = "PENDING",
+                        platform = ride.platform,
+                        pickupAddress = pickup,
+                        destinationAddress = destination,
+                        consentConfirmedAt = now
+                    )
+                )
+                val code = "RP-" + java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date(now)) +
+                    "-" + sessionId.toString().padStart(4, '0')
+                dao.setTripCode(sessionId, code)
+                Triple(sessionId, pickup, destination) to code
+            }
+            if (result == null) {
+                toast("Nu există o cursă acceptată cu adrese OCR pentru preluare și destinație. Verifică oferta recunoscută.")
+                return@launch
+            }
+            val (session, code) = result
+            val start = Intent(this@RidePulseDashboardActivity, TripRecorderService::class.java).apply {
+                action = TripRecorderService.ACTION_ARM
+                putExtra(TripRecorderService.EXTRA_SESSION_ID, session.first)
+                putExtra(TripRecorderService.EXTRA_PICKUP_ADDRESS, session.second)
+                putExtra(TripRecorderService.EXTRA_DESTINATION_ADDRESS, session.third)
+            }
+            try {
+                ContextCompat.startForegroundService(this@RidePulseDashboardActivity, start)
+                toast("Trip Recorder armat: $code. Audio începe doar la sosirea GPS la preluare.")
+            } catch (error: Exception) {
+                toast("Nu am putut porni Trip Recorder: ${error.message ?: "eroare Android"}")
+            }
+        }
+    }
+
+    private val requestTripRecorderPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val audio = result[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val location = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (audio && location) armTripRecorderAfterConsent()
+        else toast("Trip Recorder necesită permisiuni pentru microfon și locație precisă.")
     }
 
     private fun startLocationService() {
@@ -275,6 +342,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
         var showCosts by remember { mutableStateOf(false) }
         var showHistory by remember { mutableStateOf(false) }
         var showIncidentTools by remember { mutableStateOf(false) }
+        var showTripRecorderConsent by remember { mutableStateOf(false) }
         var showQuickMessageManager by remember { mutableStateOf(false) }
         var showQuickMessageEditor by remember { mutableStateOf(false) }
         var quickMessages by remember { mutableStateOf(activity.loadQuickMessages()) }
@@ -401,6 +469,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.MyLocation, null)
                                 Spacer(Modifier.height(0.dp))
                                 Text("  Pornește monitorizarea GPS")
+                            }
+                            OutlinedButton(
+                                onClick = { showTripRecorderConsent = true },
+                                modifier = Modifier.fillMaxWidth().height(54.dp),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                            ) {
+                                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Mic, null)
+                                Text("  Pregătește Trip Recorder")
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -555,6 +631,29 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 }
             }
         }
+        if (showTripRecorderConsent) {
+            AlertDialog(
+                onDismissRequest = { showTripRecorderConsent = false },
+                title = { Text("RidePulse Trip Recorder") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Înregistrarea audio și traseul GPS sunt asociate ultimei curse acceptate care are punct de preluare și destinație recunoscute prin OCR.")
+                        Text("Audio pornește automat numai după confirmarea sosirii la preluare prin GPS. Înregistrarea este vizibilă prin notificare permanentă și se oprește la destinație dacă aceasta poate fi localizată.")
+                        Text("Înainte să continui, informează pasagerul și obține consimțământul explicit al tuturor persoanelor care pot fi înregistrate. Nu porni funcția fără acest consimțământ.", color = androidx.compose.ui.graphics.Color(0xFFFFC5A8))
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        showTripRecorderConsent = false
+                        activity.armTripRecorderAfterConsent()
+                    }) { Text("Am informat pasagerul și am consimțământul") }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { showTripRecorderConsent = false }) { Text("Anulează") }
+                }
+            )
+        }
+
         if (showCosts) CostSettingsDialog(activity) { showCosts = false }
 
         if (showIncidentTools) {

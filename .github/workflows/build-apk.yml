@@ -1,10 +1,12 @@
-name: Build RidePulse Launcher (Launcher3 base)
+name: Build RidePulse Android app
 on:
   push:
-    branches: [ "main", "launcher3-base" ]
+    branches: [ "main", "launcher3-base", "ridepulse-standalone" ]
+  pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
 concurrency:
-  group: ridepulse-${{ github.ref }}
+  group: ridepulse-android-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -12,32 +14,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout with Launcher3 source
+      - name: Checkout source
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Verify Launcher3 submodule
-        run: test -f launcher3/settings.gradle && git -C launcher3 rev-parse --short HEAD
-      - name: Set up JDK 21
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '17'
           distribution: 'temurin'
-      - name: Verify preinstalled Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
-          "$SDKMANAGER" --list_installed | grep -E 'platforms;android-37|build-tools;37' || true
-      - name: Configure RidePulse branding and driver modules
-        run: bash scripts/configure-ridepulse.sh
-      - name: Build Launcher3-based launcher
-        working-directory: launcher3
-        run: ./gradlew --no-daemon assembleLawnWithQuickstepGithubDebug
+      - name: Build standalone Android application
+        run: ./gradlew --no-daemon clean assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ridepulse-launcher-debug-apk
-          path: launcher3/build/outputs/apk/**/*.apk
+          name: ridepulse-standalone-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30

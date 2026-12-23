@@ -10,6 +10,38 @@ import kotlinx.coroutines.flow.Flow
 interface RideDao {
     @Insert suspend fun insert(record: RideRecord): Long
 
+    @Insert suspend fun insertTripSession(session: TripRecorderSessionEntity): Long
+
+    @Insert suspend fun insertRoutePoint(point: TripRoutePointEntity): Long
+
+    @Query("SELECT * FROM rides WHERE id = :id LIMIT 1")
+    suspend fun getRide(id: Long): RideRecord?
+
+    @Query("SELECT * FROM rides WHERE decisionStatus = 'ACCEPTATĂ' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun latestAcceptedRide(): RideRecord?
+
+    @Query("SELECT * FROM trip_recorder_sessions WHERE id = :id LIMIT 1")
+    suspend fun getTripSession(id: Long): TripRecorderSessionEntity?
+
+    @Query("UPDATE trip_recorder_sessions SET tripCode = :code WHERE id = :id")
+    suspend fun setTripCode(id: Long, code: String)
+
+    @Query("UPDATE trip_recorder_sessions SET pickupLatitude = :lat, pickupLongitude = :lon, destinationLatitude = :destLat, destinationLongitude = :destLon WHERE id = :id")
+    suspend fun setTripCoordinates(id: Long, lat: Double?, lon: Double?, destLat: Double?, destLon: Double?)
+
+    @Query("UPDATE trip_recorder_sessions SET status = :status, startedAt = :startedAt, audioPath = :audioPath WHERE id = :id")
+    suspend fun markTripRecordingStarted(id: Long, status: String, startedAt: Long, audioPath: String)
+
+    @Query("UPDATE trip_recorder_sessions SET status = :status, completedAt = :completedAt, audioPath = :audioPath, failureReason = :failureReason WHERE id = :id")
+    suspend fun finishTripRecording(id: Long, status: String, completedAt: Long, audioPath: String?, failureReason: String?)
+
+    @Query("SELECT * FROM trip_recorder_sessions ORDER BY consentConfirmedAt DESC")
+    fun observeTripSessions(): Flow<List<TripRecorderSessionEntity>>
+
+    @Query("SELECT * FROM trip_route_points WHERE sessionId = :sessionId ORDER BY capturedAt ASC")
+    fun observeTripRoute(sessionId: Long): Flow<List<TripRoutePointEntity>>
+
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotSample(sample: HotspotSampleEntity): Long
 

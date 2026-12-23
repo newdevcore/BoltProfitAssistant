@@ -111,7 +111,8 @@ class OfferSessionTracker(
                 (if (offer.tripKm != null) 1 else 0) +
                 (if (!offer.pickupAddress.isNullOrBlank()) 1 else 0) +
                 (if (!offer.destination.isNullOrBlank()) 1 else 0)
-        return routeEvidence(a) >= 2 && routeEvidence(b) >= 2 && sameOffer(a, b)
+        return routeEvidence(a) >= 2 && routeEvidence(b) >= 2 &&
+            a.serviceType == b.serviceType && a.isExclusive == b.isExclusive && sameOffer(a, b)
     }
 
     private fun sameOffer(a: RideOffer, b: RideOffer): Boolean {

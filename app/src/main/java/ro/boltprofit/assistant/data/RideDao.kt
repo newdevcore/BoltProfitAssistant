@@ -48,6 +48,12 @@ interface RideDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotSample(sample: HotspotSampleEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHotspotWaitSample(sample: HotspotWaitSampleEntity): Long
+
+    @Query("SELECT * FROM hotspot_wait_samples WHERE timestamp >= (CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 2419200000) ORDER BY timestamp DESC")
+    fun observeHotspotWaitSamples(): Flow<List<HotspotWaitSampleEntity>>
+
     @Query("UPDATE rides SET decisionStatus = :status WHERE id = :id")
     suspend fun updateDecisionStatus(id: Long, status: String)
 

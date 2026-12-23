@@ -46,6 +46,15 @@ class OfferSessionTrackerTest {
         )
     }
 
+    @Test fun streetAbbreviationsDoNotCreateDuplicateSessions() {
+        val tracker = OfferSessionTracker()
+        assertEquals(OfferSessionTracker.Result.NEW, tracker.observeOffer(offer()))
+        assertEquals(
+            OfferSessionTracker.Result.DUPLICATE,
+            tracker.observeOffer(offer(pickupAddress = "Str. Republicii 10", destination = "Bd. Bucuresti 20"))
+        )
+    }
+
     @Test fun differentHouseNumbersAreDifferentRoutes() {
         val tracker = OfferSessionTracker()
         assertEquals(OfferSessionTracker.Result.NEW, tracker.observeOffer(offer()))

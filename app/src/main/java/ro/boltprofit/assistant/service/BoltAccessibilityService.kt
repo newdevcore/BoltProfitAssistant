@@ -128,9 +128,7 @@ class BoltAccessibilityService : AccessibilityService() {
             // Do not keep scanning a background Uber/Bolt window after the driver leaves
             // the app. Otherwise OCR can repeatedly rediscover stale offer text and keep
             // recreating the overlay on the launcher or in unrelated apps.
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-            ) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                 stopDriverWindowPolling()
                 pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
                 pendingOfferAssemblies.clear()

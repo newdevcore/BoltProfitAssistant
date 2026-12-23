@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
+import ro.boltprofit.assistant.core.OfferSessionTracker
 import ro.boltprofit.assistant.core.RideCalculator
 import ro.boltprofit.assistant.core.RideOfferAdvisor
 import ro.boltprofit.assistant.core.RideOffer
@@ -36,12 +37,15 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class BoltAccessibilityService : AccessibilityService() {
-    // Cache normalized offer identities because accessibility and OCR can see the same card.
-    private val recentOfferFingerprints = LinkedHashMap<String, Long>()
-    // Offers explicitly timed out/rejected are blocked from OCR rediscovery.
-    // Driver apps can leave the last offer card in an accessibility/screenshot
-    // surface for minutes after it is no longer actionable.
-    private val dismissedOfferFingerprints = LinkedHashMap<String, Long>()
+    // Each provider has an independent visual offer lifecycle. No fare-only time blacklist:
+    // a new ride with the same price is allowed after the previous card disappears.
+    private val boltOfferSessions = OfferSessionTracker()
+    private val uberOfferSessions = OfferSessionTracker()
+    private var overlayPlatform: String? = null
+
+    private fun offerSessions(platform: String): OfferSessionTracker =
+        if (platform == PLATFORM_UBER) uberOfferSessions else boltOfferSessions
+
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
@@ -515,30 +519,20 @@ class BoltAccessibilityService : AccessibilityService() {
         return null
     }
 
-    private fun offerFingerprint(platform: String, offer: RideOffer): String =
-        listOf(
-            platform,
-            String.format(Locale.US, "%.2f", offer.fareLei),
-            offer.serviceType,
-            "exclusive=${offer.isExclusive}"
-        ).joinToString("|")
-
-    private fun isRecentlyDismissed(platform: String, offer: RideOffer, now: Long): Boolean {
-        val fingerprint = offerFingerprint(platform, offer)
-        synchronized(dismissedOfferFingerprints) {
-            val iterator = dismissedOfferFingerprints.entries.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next().value > DISMISSED_OFFER_TTL_MS) iterator.remove()
-            }
-            return dismissedOfferFingerprints.containsKey(fingerprint)
-        }
-    }
-
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
-        if (isRecentlyDismissed(platform, offer, now)) {
-            Log.d(TAG, "Ignored stale OCR rediscovery of dismissed $platform offer")
-            return
+        val sessionResult = offerSessions(platform).observeOffer(offer)
+        when (sessionResult) {
+            OfferSessionTracker.Result.DUPLICATE -> {
+                Log.d(TAG, "Ignored repeated OCR frame for active $platform offer")
+                return
+            }
+            OfferSessionTracker.Result.SUPPRESSED -> {
+                Log.d(TAG, "Ignored closed $platform offer until its card disappears")
+                return
+            }
+            OfferSessionTracker.Result.NEW -> Log.d(TAG, "Started new $platform offer session")
+            OfferSessionTracker.Result.UPDATED -> Log.d(TAG, "Updated active $platform offer from OCR")
         }
 
         // If a fare was already saved but OCR later reveals the other route fields,
@@ -603,25 +597,8 @@ class BoltAccessibilityService : AccessibilityService() {
             }
             return
         }
-        // Stable identity across OCR snapshots: distances frequently change between
-        // partial/full frames and must never turn the same visible offer into a new ride.
-        // Route fields are merged into the existing pending row below instead.
-        val fingerprint = offerFingerprint(platform, offer)
-        synchronized(recentOfferFingerprints) {
-            val iterator = recentOfferFingerprints.entries.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next().value > DUPLICATE_CACHE_TTL_MS) iterator.remove()
-            }
-            val previousAt = recentOfferFingerprints[fingerprint]
-            if (previousAt != null && now - previousAt < DUPLICATE_WINDOW_MS) {
-                Log.d(TAG, "Ignored duplicate $platform offer event")
-                return
-            }
-            recentOfferFingerprints[fingerprint] = now
-            while (recentOfferFingerprints.size > MAX_RECENT_FINGERPRINTS) {
-                recentOfferFingerprints.remove(recentOfferFingerprints.keys.first())
-            }
-        }
+        // OfferSessionTracker distinguishes repeated frames from a new visual card
+        // using route evidence and card lifecycle, not fare/category-only time windows.
         finalizePreviousOfferAsNotAccepted(platform)
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -659,6 +636,7 @@ class BoltAccessibilityService : AccessibilityService() {
         // live offer HUD; persistence and personal-history advice are secondary operations.
         val immediateAdvice = RideOfferAdvisor.evaluate(offer, analysis, emptyList())
         mainHandler.post {
+            overlayPlatform = platform
             OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, immediateAdvice)
         }
 
@@ -692,7 +670,13 @@ class BoltAccessibilityService : AccessibilityService() {
                 val advice = RideOfferAdvisor.evaluate(offer, analysis, history)
                 mainHandler.post {
                     // Only the latest visible offer owns the decision state.
-                    OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
+                    if (offerSessions(platform).isActive(offer)) {
+                        overlayPlatform = platform
+                        OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
+                    } else {
+                        dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                        return@post
+                    }
                     pendingOfferId = id
                     pendingPlatform = platform
                     pendingOffer = offer
@@ -739,13 +723,13 @@ class BoltAccessibilityService : AccessibilityService() {
         ).any(screen::contains)
         val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
-            rejected -> updateDecision(id, "REFUZATĂ")
+            rejected -> updateDecision(id, "REFUZATĂ", closeSession = true)
             accepted || acceptedScreen -> {
                 RidePulseState.tripAccepted(platform, pendingNetLeiPerKm)
                 if (tripStartedScreen) RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
-                updateDecision(id, "ACCEPTATĂ")
+                updateDecision(id, "ACCEPTATĂ", closeSession = true)
             }
-            expired -> updateDecision(id, "NEACCEPTATĂ")
+            expired -> updateDecision(id, "NEACCEPTATĂ", closeSession = true)
         }
     }
 
@@ -760,26 +744,16 @@ class BoltAccessibilityService : AccessibilityService() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         val task = Runnable {
             if (pendingOfferId == id && pendingPlatform == platform) {
-                updateDecision(id, "NECONFIRMATĂ")
+                updateDecision(id, "NECONFIRMATĂ", closeSession = true)
             }
         }
         decisionTimeout = task
         mainHandler.postDelayed(task, OFFER_DECISION_TIMEOUT_MS)
     }
 
-    private fun updateDecision(id: Long, status: String) {
-        val dismissedPlatform = pendingPlatform
-        val dismissedOffer = pendingOffer
-        if (dismissedPlatform != null && dismissedOffer != null &&
-            status != "ACCEPTATĂ"
-        ) {
-            synchronized(dismissedOfferFingerprints) {
-                dismissedOfferFingerprints[offerFingerprint(dismissedPlatform, dismissedOffer)] =
-                    SystemClock.elapsedRealtime()
-                while (dismissedOfferFingerprints.size > MAX_RECENT_FINGERPRINTS) {
-                    dismissedOfferFingerprints.remove(dismissedOfferFingerprints.keys.first())
-                }
-            }
+    private fun updateDecision(id: Long, status: String, closeSession: Boolean = false) {
+        if (closeSession) {
+            pendingPlatform?.let { offerSessions(it).closeActive() }
         }
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
@@ -796,6 +770,7 @@ class BoltAccessibilityService : AccessibilityService() {
         // A decision closes the offer card immediately; it must not remain over
         // the next screen while the driver app returns to its searching state.
         OfferOverlay.hide(this@BoltAccessibilityService)
+        overlayPlatform = null
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -821,9 +796,13 @@ class BoltAccessibilityService : AccessibilityService() {
         if (searchingForOffers) {
             val activeOfferId = pendingOfferId
             if (activeOfferId != null && pendingPlatform == platform) {
-                updateDecision(activeOfferId, "NEACCEPTATĂ")
+                updateDecision(activeOfferId, "NEACCEPTATĂ", closeSession = true)
             } else {
-                OfferOverlay.hide(this@BoltAccessibilityService)
+                offerSessions(platform).closeActive()
+                if (overlayPlatform == platform) {
+                    OfferOverlay.hide(this@BoltAccessibilityService)
+                    overlayPlatform = null
+                }
             }
             Log.d(TAG, "$platform returned to searching state; closing active offer and hiding overlay")
         }

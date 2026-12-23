@@ -43,8 +43,10 @@ object BoltOfferParser {
 
         val explicitPickup = distanceHits.firstOrNull { isPickup(it.prefix) }
         val explicitTrip = distanceHits.firstOrNull { isTrip(it.prefix) && it !== explicitPickup }
-        val pickupHit = explicitPickup ?: if (distanceHits.size >= 2 && explicitTrip == null) distanceHits[0] else null
-        val tripHit = explicitTrip ?: distanceHits.firstOrNull { it !== pickupHit && it !== explicitPickup }
+        val pickupHit = explicitPickup ?: if (distanceHits.size >= 2) {
+            distanceHits.firstOrNull { it !== explicitTrip }
+        } else null
+        val tripHit = explicitTrip ?: distanceHits.firstOrNull { it !== pickupHit }
 
         val minuteValues = minutes.findAll(card).mapNotNull { it.groupValues[1].toIntOrNull() }
             .filter { it in 1..300 }.toList()

@@ -946,10 +946,6 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val SCREEN_SCAN_INTERVAL_MS = 1000L
         private const val PENDING_OFFER_REFINE_WINDOW_MS = 45000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
-        private const val DUPLICATE_WINDOW_MS = 45000L
-        private const val DUPLICATE_CACHE_TTL_MS = 30000L
-        private const val DISMISSED_OFFER_TTL_MS = 10 * 60 * 1000L
-        private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }
 }

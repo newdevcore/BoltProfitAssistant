@@ -161,7 +161,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val dao = AppDatabase.get(this@RidePulseDashboardActivity).rideDao()
-                val ride = dao.latestAcceptedRide() ?: return@withContext null
+                val ride = dao.latestAcceptedRide(System.currentTimeMillis() - 4 * 60 * 60 * 1000L) ?: return@withContext null
                 val pickup = ride.pickupAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
                 val destination = ride.destinationAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
                 if (dao.getTripSessionForRide(ride.id) != null) return@withContext null

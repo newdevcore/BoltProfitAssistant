@@ -548,7 +548,9 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
-        val sessionResult = offerSessions(platform).observeOffer(offer)
+        val tracker = offerSessions(platform)
+        val sessionResult = tracker.observeOffer(offer)
+        val sessionId = tracker.activeSessionId() ?: return
         if (sessionResult == OfferSessionTracker.Result.UPDATED &&
             (pendingOfferId == null || pendingPlatform != platform)
         ) {
@@ -620,6 +622,7 @@ class BoltAccessibilityService : AccessibilityService() {
                             val advice = RideOfferAdvisor.evaluate(merged, refinedAnalysis, history)
                             mainHandler.post {
                                 if (pendingOfferId == existingId) {
+                                    overlayPlatform = platform
                                     OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice)
                                 }
                             }
@@ -698,27 +701,54 @@ class BoltAccessibilityService : AccessibilityService() {
                         serviceType = offer.serviceType
                     )
                 )
+                // OCR may have refined the same offer while Room was inserting the
+                // first snapshot. Read the latest offer from this exact session, not
+                // the stale local value captured when the insert began.
+                val latestOffer = tracker.activeOffer(sessionId)
+                if (latestOffer == null) {
+                    dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                    return@launch
+                }
+                val latestAnalysis = RideCalculator.calculate(latestOffer, costs)
+                if (latestOffer != offer) {
+                    dao.updatePendingOffer(
+                        id = id,
+                        pickupKm = latestOffer.pickupKm,
+                        tripKm = latestOffer.tripKm,
+                        totalKm = latestAnalysis.totalKm,
+                        fuelCostLei = latestAnalysis.fuelCostLei,
+                        commissionLei = latestAnalysis.commissionLei,
+                        netLei = latestAnalysis.netLei,
+                        netLeiPerKm = latestAnalysis.netLeiPerKm,
+                        verdict = latestAnalysis.verdict.name,
+                        pickupAddress = latestOffer.pickupAddress,
+                        destinationAddress = latestOffer.destination,
+                        serviceType = latestOffer.serviceType,
+                        isExclusive = latestOffer.isExclusive,
+                        rawOcrText = offerSummary(latestOffer)
+                    )
+                }
                 val history = try { dao.observeAll().first() } catch (error: Exception) {
                     Log.w(TAG, "Offer saved but personal history could not be loaded", error)
                     emptyList()
                 }
-                val advice = RideOfferAdvisor.evaluate(offer, analysis, history)
+                val advice = RideOfferAdvisor.evaluate(latestOffer, latestAnalysis, history)
                 mainHandler.post {
-                    // Only the latest visible offer owns the decision state.
-                    if (offerSessions(platform).isActive(offer)) {
+                    // Only this visual session may own the pending decision and HUD.
+                    if (tracker.isActive(sessionId)) {
                         overlayPlatform = platform
-                        OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
+                        OfferOverlay.show(this@BoltAccessibilityService, latestOffer, latestAnalysis, platform, advice)
                     } else {
                         dao.updateDecisionStatus(id, "NEACCEPTATĂ")
                         return@post
                     }
                     pendingOfferId = id
                     pendingPlatform = platform
-                    pendingOffer = offer
+                    pendingOffer = latestOffer
                     pendingCosts = costs
                     pendingOfferAt = SystemClock.elapsedRealtime()
-                    pendingFareLei = offer.fareLei
-                    pendingNetLeiPerKm = analysis.netLeiPerKm
+                    pendingFareLei = latestOffer.fareLei
+                    pendingNetLeiPerKm = latestAnalysis.netLeiPerKm
                     scheduleDecisionTimeout(id, platform)
                 }
             } catch (error: Exception) {

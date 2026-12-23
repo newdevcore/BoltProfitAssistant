@@ -39,7 +39,11 @@ object OfferOverlay {
         showAnalysis(context, offer, analysis, "BOLT", null)
     }
 
-    fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice) {\n        showAnalysis(context, offer, analysis, platform, advice)\n    }\n\n    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?) {
+    fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice) {
+        showAnalysis(context, offer, analysis, platform, advice)
+    }
+
+    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
         mainHandler.post {
             hideNow()

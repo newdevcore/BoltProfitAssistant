@@ -125,14 +125,17 @@ class BoltAccessibilityService : AccessibilityService() {
         val eventPackage = event.packageName?.toString().orEmpty()
         val eventPlatform = platformForPackage(eventPackage)
         if (eventPlatform == null) {
-            // Offers can be rendered in a separate driver-owned bubble while another app
-            // (or System UI) owns the accessibility event. Inspect only visible windows
-            // belonging to the two explicitly supported driver packages.
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            // Do not keep scanning a background Uber/Bolt window after the driver leaves
+            // the app. Otherwise OCR can repeatedly rediscover stale offer text and keep
+            // recreating the overlay on the launcher or in unrelated apps.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
             ) {
-                captureVisibleDriverWindows()
+                stopDriverWindowPolling()
+                pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+                pendingOfferAssemblies.clear()
+                OfferOverlay.hide(this@BoltAccessibilityService)
+                Log.d(TAG, "Foreground left Uber/Bolt ($eventPackage); offer overlay dismissed")
             }
             return
         }
@@ -342,6 +345,12 @@ class BoltAccessibilityService : AccessibilityService() {
             try { root.recycle() } catch (_: Exception) { }
             platform?.let { it to window.id }
         }.distinct()
+    }
+
+    private fun stopDriverWindowPolling() {
+        screenScanRunnable?.let(mainHandler::removeCallbacks)
+        screenScanRunnable = null
+        nextWindowScanIndex = 0
     }
 
     private fun captureVisibleDriverWindows() {
@@ -845,8 +854,8 @@ class BoltAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
-        screenScanRunnable?.let(mainHandler::removeCallbacks)
-        screenScanRunnable = null
+        stopDriverWindowPolling()
+        OfferOverlay.hide(this)
         pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
         pendingOfferAssemblies.clear()
         if (::ocr.isInitialized) ocr.close()

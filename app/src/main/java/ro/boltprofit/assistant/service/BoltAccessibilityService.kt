@@ -732,7 +732,13 @@ class BoltAccessibilityService : AccessibilityService() {
                         overlayPlatform = platform
                         OfferOverlay.show(this@BoltAccessibilityService, latestOffer, latestAnalysis, platform, advice)
                     } else {
-                        dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                        scope.launch {
+                            try {
+                                dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                            } catch (error: Exception) {
+                                Log.e(TAG, "Could not close stale offer row", error)
+                            }
+                        }
                         return@post
                     }
                     pendingOfferId = id

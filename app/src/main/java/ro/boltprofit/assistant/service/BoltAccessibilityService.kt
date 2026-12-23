@@ -49,6 +49,7 @@ class BoltAccessibilityService : AccessibilityService() {
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
+    private var pendingOfferSessionId: Long? = null
     private var pendingFareLei: Double = 0.0
     private var pendingNetLeiPerKm: Double = 0.0
     private var pendingOffer: RideOffer? = null
@@ -744,6 +745,7 @@ class BoltAccessibilityService : AccessibilityService() {
                     }
                     pendingOfferId = id
                     pendingPlatform = platform
+                    pendingOfferSessionId = sessionId
                     pendingOffer = latestOffer
                     pendingCosts = costs
                     pendingOfferAt = SystemClock.elapsedRealtime()
@@ -818,7 +820,11 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun updateDecision(id: Long, status: String, closeSession: Boolean = false) {
         if (closeSession) {
-            pendingPlatform?.let { offerSessions(it).closeActive() }
+            val platform = pendingPlatform
+            val sessionId = pendingOfferSessionId
+            if (platform != null && sessionId != null) {
+                offerSessions(platform).closeActive(sessionId)
+            }
         }
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
@@ -827,6 +833,7 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         pendingOfferId = null
         pendingPlatform = null
+        pendingOfferSessionId = null
         pendingFareLei = 0.0
         pendingNetLeiPerKm = 0.0
         pendingOffer = null

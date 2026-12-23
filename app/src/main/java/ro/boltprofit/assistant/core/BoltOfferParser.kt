@@ -10,7 +10,7 @@ object BoltOfferParser {
     private val km = Regex("(\\d+(?:[,.]\\d+)?)\\s*km\\b", RegexOption.IGNORE_CASE)
     private val minutes = Regex("(\\d{1,3})\\s*(?:min(?:ut(?:e)?)?)(?:\\.|\\s|$|[•,])", RegexOption.IGNORE_CASE)
     private val offerContext = Regex(
-        "\\b(preluare|pickup|curs[aă]?|trip|destina(?:ție|tie)|dropoff|accept[aă]?|ofert[aă]?|\\d+\\s*km|\\d+\\s*min)\\b",
+        "\\b(preluare|pickup|curs[aă]?|trip|destina(?:ție|tie)|dropoff|accept[aă]?|ofert[aă]?|\\d+(?:[,.]\\d+)?\\s*km|\\d+\\s*min)\\b",
         RegexOption.IGNORE_CASE
     )
 

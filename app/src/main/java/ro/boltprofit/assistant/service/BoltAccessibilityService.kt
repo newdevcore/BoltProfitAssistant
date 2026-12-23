@@ -690,7 +690,9 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun finalizePreviousOfferAsNotAccepted(newPlatform: String) {
         val id = pendingOfferId ?: return
-        if (pendingPlatform == newPlatform) updateDecision(id, "NEACCEPTATĂ")
+        val previousPlatform = pendingPlatform ?: return
+        Log.d(TAG, "Closing previous pending $previousPlatform offer before handling $newPlatform")
+        updateDecision(id, "NEACCEPTATĂ")
     }
 
     private fun scheduleDecisionTimeout(id: Long, platform: String) {

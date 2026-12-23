@@ -30,6 +30,8 @@
             android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".service.IncidentAudioService"
             android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".service.TripRecorderService"
+            android:exported="false" android:foregroundServiceType="location|microphone" />
         <service android:name=".privacy.PrivacyNotificationListener"
             android:label="RidePulse Privacy Guard"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"

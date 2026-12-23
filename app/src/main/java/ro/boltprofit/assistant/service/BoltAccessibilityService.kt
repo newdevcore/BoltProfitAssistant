@@ -506,7 +506,11 @@ class BoltAccessibilityService : AccessibilityService() {
             kotlin.math.abs(existingOffer.fareLei - offer.fareLei) < 0.02 &&
             (existingOffer.serviceType == offer.serviceType ||
                 existingOffer.serviceType == "STANDARD" || offer.serviceType == "STANDARD") &&
-            existingOffer.isExclusive == offer.isExclusive
+            existingOffer.isExclusive == offer.isExclusive &&
+            (existingOffer.pickupKm == null || offer.pickupKm == null ||
+                kotlin.math.abs(existingOffer.pickupKm - offer.pickupKm) <= 0.4) &&
+            (existingOffer.tripKm == null || offer.tripKm == null ||
+                kotlin.math.abs(existingOffer.tripKm - offer.tripKm) <= 1.0)
         if (withinRefinementWindow && sameOffer && existingOffer != null && existingId != null) {
             val merged = mergeOfferFragments(existingOffer, offer)
             if (merged != existingOffer) {

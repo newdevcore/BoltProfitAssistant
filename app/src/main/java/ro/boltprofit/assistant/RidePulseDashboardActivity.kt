@@ -164,6 +164,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 val ride = dao.latestAcceptedRide() ?: return@withContext null
                 val pickup = ride.pickupAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
                 val destination = ride.destinationAddress?.takeIf { it.isNotBlank() } ?: return@withContext null
+                if (dao.getTripSessionForRide(ride.id) != null) return@withContext null
                 val now = System.currentTimeMillis()
                 val sessionId = dao.insertTripSession(
                     TripRecorderSessionEntity(

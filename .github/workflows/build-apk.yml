@@ -1,9 +1,7 @@
 name: Build RidePulse Android app
 on:
   push:
-    branches: [ "main", "launcher3-base" ]
-  pull_request:
-    branches: [ "main", "launcher3-base" ]
+    branches: [ "main", "launcher3-base", "ridepulse-standalone" ]
   workflow_dispatch:
 concurrency:
   group: ridepulse-android-${{ github.ref }}
@@ -25,7 +23,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build standalone Android application
+      - name: Run unit tests and build standalone APK
         run: gradle --no-daemon clean testDebugUnitTest assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4

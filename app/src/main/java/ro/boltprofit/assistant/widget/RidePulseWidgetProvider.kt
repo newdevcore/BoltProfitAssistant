@@ -7,7 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
-import com.android.launcher3.R
+import ro.boltprofit.assistant.R
 import ro.boltprofit.assistant.RidePulseDashboardActivity
 import ro.boltprofit.assistant.launcher.RidePulseIntents
 import ro.boltprofit.assistant.state.RidePulseState
@@ -64,12 +64,7 @@ class RidePulseWidgetProvider : AppWidgetProvider() {
             val launch = context.packageManager.getLaunchIntentForPackage(packageName)
                 ?: Intent(context, RidePulseDashboardActivity::class.java)
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            return PendingIntent.getActivity(
-                context,
-                requestCode,
-                launch,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            return PendingIntent.getActivity(context, requestCode, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }
 }

@@ -30,11 +30,18 @@ object RideOfferAdvisor {
                 if (offer.tripKm == null) add("distanța cursei")
                 if (offer.durationMinutes == null) add("durata estimată")
             }
+            val reason = when {
+                missing.isNotEmpty() -> "Lipsesc: " + missing.joinToString(", ") + "."
+                !analysis.netLei.isFinite() -> "Rezultatul financiar nu poate fi calculat."
+                else -> "Datele cursei sunt citite, dar configurarea costurilor fixe este incompletă. Completează kilometrii estimați pe săptămână sau elimină costurile fixe nefolosite din setări."
+            }
             return RideOfferAdvice(
                 "Analiză incompletă",
-                "Nu lua o decizie doar pe baza acestei estimări. Lipsesc: " +
-                    (missing.ifEmpty { listOf("date despre cursă") }.joinToString(", ")) + ".",
-                "Așteaptă completarea datelor; valorile lipsă nu sunt estimate artificial."
+                "Nu lua o decizie doar pe baza acestei estimări. " + reason,
+                if (missing.isNotEmpty())
+                    "Așteaptă completarea datelor; valorile lipsă nu sunt estimate artificial."
+                else
+                    "Verifică setările pentru chirie, contract și comision de flotă."
             )
         }
 

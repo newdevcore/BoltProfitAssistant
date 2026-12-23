@@ -45,6 +45,7 @@ object BoltOfferParser {
 
         val explicitPickup = distanceHits.firstOrNull { isPickup(it.prefix) }
         val explicitTrip = distanceHits.firstOrNull { isTrip(it.prefix) && it !== explicitPickup }
+        if (distanceHits.size == 1 && explicitPickup == null && explicitTrip == null) return null
         val pickupHit = explicitPickup ?: if (distanceHits.size >= 2) {
             distanceHits.firstOrNull { it !== explicitTrip }
         } else null

@@ -124,6 +124,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
         RidePulseState.initialize(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                var showCostSettings by remember { mutableStateOf(false) }
                 val hotspotSamples = AppDatabase.get(this@RidePulseDashboardActivity)
                     .rideDao().observeHotspotSamples().collectAsState(initial = emptyList()).value
                 val hotspotInsights = remember(hotspotSamples) {
@@ -140,11 +141,15 @@ class RidePulseDashboardActivity : ComponentActivity() {
                     onWaze = { RidePulseIntents.launch(this, RidePulseIntents.WAZE) },
                     onTripRecorder = { armTripRecorderAfterConsent() },
                     onPrivacy = { enablePrivacyMode() },
-                    onSettings = { openAccessibilitySettings() },
+                    onSettings = { showCostSettings = true },
+                    onOfferDetectionSettings = { openAccessibilitySettings() },
                     onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") },
                     hotspotInsights = hotspotInsights,
                     onHotspotNavigate = { lat, lon -> openHotspotOnMap(lat, lon) }
                 )
+                if (showCostSettings) {
+                    CostSettingsDialog(this@RidePulseDashboardActivity) { showCostSettings = false }
+                }
             }
         }
         handleWidgetAction(intent)

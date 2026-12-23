@@ -549,6 +549,14 @@ class BoltAccessibilityService : AccessibilityService() {
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
         val sessionResult = offerSessions(platform).observeOffer(offer)
+        if (sessionResult == OfferSessionTracker.Result.UPDATED &&
+            (pendingOfferId == null || pendingPlatform != platform)
+        ) {
+            // The first observation is already being persisted asynchronously.
+            // Do not create a second row while that initial insert is still in flight.
+            Log.d(TAG, "Merged OCR refinement while initial $platform offer save is pending")
+            return
+        }
         when (sessionResult) {
             OfferSessionTracker.Result.DUPLICATE -> {
                 Log.d(TAG, "Ignored repeated OCR frame for active $platform offer")

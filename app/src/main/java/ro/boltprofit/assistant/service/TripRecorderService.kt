@@ -29,7 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ro.boltprofit.assistant.data.AppDatabase
 import ro.boltprofit.assistant.data.TripRoutePointEntity
-import ro.boltprofit.assistant.incident.IncidentVaultManager
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -100,9 +99,10 @@ class TripRecorderService : Service() {
                 destinationPoint?.longitude
             )
             if (pickupPoint == null) {
+                finished = true
                 dao.finishTripRecording(sessionId, "NEEDS_PICKUP_COORDINATES", System.currentTimeMillis(), null,
                     "Nu am putut identifica adresa de preluare din textul OCR.")
-                stopSelf()
+                withContext(Dispatchers.Main) { stopSelf() }
                 return@launch
             }
             val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
@@ -280,7 +280,24 @@ class TripRecorderService : Service() {
 
     override fun onDestroy() {
         fused.removeLocationUpdates(locationCallback)
-        if (!finished && sessionId > 0L) finishRecording("INTERRUPTED", "Serviciul a fost oprit înainte de finalizarea cursei.")
+        if (!finished && sessionId > 0L) {
+            finished = true
+            try { recorder?.stop() } catch (_: Exception) { }
+            try { recorder?.reset(); recorder?.release() } catch (_: Exception) { }
+            recorder = null
+            isRecording = false
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    dao.finishTripRecording(
+                        sessionId,
+                        "INTERRUPTED",
+                        System.currentTimeMillis(),
+                        audioFile?.takeIf { it.exists() && it.length() > 0L }?.absolutePath,
+                        "Serviciul a fost oprit înainte de finalizarea cursei."
+                    )
+                } catch (_: Exception) { }
+            }
+        }
         scope.cancel()
         super.onDestroy()
     }

@@ -46,6 +46,15 @@ class OfferSessionTrackerTest {
         )
     }
 
+    @Test fun differentHouseNumbersAreDifferentRoutes() {
+        val tracker = OfferSessionTracker()
+        assertEquals(OfferSessionTracker.Result.NEW, tracker.observeOffer(offer()))
+        assertEquals(
+            OfferSessionTracker.Result.NEW,
+            tracker.observeOffer(offer(pickupAddress = "Strada Republicii 100", destination = "Bulevardul Bucuresti 200"))
+        )
+    }
+
     @Test fun dismissedOfferIsSuppressedOnlyUntilCardDisappears() {
         val tracker = OfferSessionTracker()
         val same = offer()

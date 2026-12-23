@@ -43,6 +43,9 @@ class BoltAccessibilityService : AccessibilityService() {
     private var pendingPlatform: String? = null
     private var pendingFareLei: Double = 0.0
     private var pendingNetLeiPerKm: Double = 0.0
+    private var pendingOffer: RideOffer? = null
+    private var pendingCosts: VehicleCosts? = null
+    private var pendingOfferAt: Long = 0L
     private val appPairReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val secondaryPackage = intent?.getStringExtra(EXTRA_SECONDARY_PACKAGE) ?: return
@@ -490,6 +493,65 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
+
+        // If a fare was already saved but OCR later reveals the other route fields,
+        // update the same pending database row and refresh the HUD instead of creating
+        // a second record for the same offer.
+        val existingId = pendingOfferId
+        val existingOffer = pendingOffer
+        val withinRefinementWindow = existingId != null &&
+            pendingPlatform == platform &&
+            now - pendingOfferAt <= PENDING_OFFER_REFINE_WINDOW_MS
+        val sameOffer = existingOffer != null &&
+            kotlin.math.abs(existingOffer.fareLei - offer.fareLei) < 0.02 &&
+            (existingOffer.serviceType == offer.serviceType ||
+                existingOffer.serviceType == "STANDARD" || offer.serviceType == "STANDARD") &&
+            existingOffer.isExclusive == offer.isExclusive
+        if (withinRefinementWindow && sameOffer && existingOffer != null && existingId != null) {
+            val merged = mergeOfferFragments(existingOffer, offer)
+            if (merged != existingOffer) {
+                val costs = pendingCosts
+                if (costs != null) {
+                    val refinedAnalysis = RideCalculator.calculate(merged, costs)
+                    pendingOffer = merged
+                    pendingOfferAt = now
+                    pendingFareLei = merged.fareLei
+                    pendingNetLeiPerKm = refinedAnalysis.netLeiPerKm
+                    scope.launch {
+                        try {
+                            val dao = AppDatabase.get(this@BoltAccessibilityService).rideDao()
+                            dao.updatePendingOffer(
+                                id = existingId,
+                                pickupKm = merged.pickupKm,
+                                tripKm = merged.tripKm,
+                                totalKm = refinedAnalysis.totalKm,
+                                fuelCostLei = refinedAnalysis.fuelCostLei,
+                                commissionLei = refinedAnalysis.commissionLei,
+                                netLei = refinedAnalysis.netLei,
+                                netLeiPerKm = refinedAnalysis.netLeiPerKm,
+                                verdict = refinedAnalysis.verdict.name,
+                                pickupAddress = merged.pickupAddress,
+                                destinationAddress = merged.destination,
+                                serviceType = merged.serviceType,
+                                isExclusive = merged.isExclusive,
+                                rawOcrText = offerSummary(merged)
+                            )
+                            val history = dao.observeAll().first()
+                            val advice = RideOfferAdvisor.evaluate(merged, refinedAnalysis, history)
+                            mainHandler.post {
+                                if (pendingOfferId == existingId) {
+                                    OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice)
+                                }
+                            }
+                            Log.i(TAG, "$platform offer refined: pickup=${merged.pickupKm}; trip=${merged.tripKm}")
+                        } catch (error: Exception) {
+                            Log.e(TAG, "Could not update OCR-refined $platform offer", error)
+                        }
+                    }
+                }
+            }
+            return
+        }
         // Fare + platform + service + exclusivity are stable across accessibility/OCR snapshots.
         // Distances and addresses are deliberately excluded because OCR may read map labels.
         val fingerprint = listOf(
@@ -562,7 +624,7 @@ class BoltAccessibilityService : AccessibilityService() {
                         netLei = analysis.netLei,
                         netLeiPerKm = analysis.netLeiPerKm,
                         verdict = analysis.verdict.name,
-                        rawOcrText = rawText.take(4000),
+                        rawOcrText = offerSummary(offer),
                         platform = platform,
                         decisionStatus = "ÎN AȘTEPTARE",
                         isExclusive = offer.isExclusive,
@@ -577,6 +639,9 @@ class BoltAccessibilityService : AccessibilityService() {
                     OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
                     pendingOfferId = id
                     pendingPlatform = platform
+                    pendingOffer = offer
+                    pendingCosts = costs
+                    pendingOfferAt = SystemClock.elapsedRealtime()
                     scheduleDecisionTimeout(id, platform)
                 }
             } catch (e: Exception) {
@@ -585,6 +650,11 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         Log.i(TAG, "$platform offer recorded: fare=${offer.fareLei}; km=${analysis.totalKm}; verdict=${analysis.verdict}")
     }
+
+    private fun offerSummary(offer: RideOffer): String =
+        "fare=${offer.fareLei};pickupKm=${offer.pickupKm};tripKm=${offer.tripKm};" +
+            "pickupMin=${offer.pickupDurationMinutes};tripMin=${offer.durationMinutes};" +
+            "service=${offer.serviceType};exclusive=${offer.isExclusive}"
 
     private fun resolveOfferDecision(platform: String, eventText: String, screenText: String, eventType: Int) {
         val id = pendingOfferId ?: return
@@ -640,6 +710,9 @@ class BoltAccessibilityService : AccessibilityService() {
         pendingPlatform = null
         pendingFareLei = 0.0
         pendingNetLeiPerKm = 0.0
+        pendingOffer = null
+        pendingCosts = null
+        pendingOfferAt = 0L
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -759,6 +832,7 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
         private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
         private const val SCREEN_SCAN_INTERVAL_MS = 1000L
+        private const val PENDING_OFFER_REFINE_WINDOW_MS = 12000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L

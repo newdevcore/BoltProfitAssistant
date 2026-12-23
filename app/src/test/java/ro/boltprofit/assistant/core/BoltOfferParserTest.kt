@@ -73,6 +73,19 @@ class BoltOfferParserTest {
         assertEquals(4.5, offer.tripKm!!, 0.001)
     }
 
+    @Test fun prefersNetRideFareOverPriorityBonusAmount() {
+        val offer = BoltOfferParser.parse("""
+            Prioritate • Bolt • +2,92 lei inclus
+            11,92 lei (NET, taxe incluse)
+            Preluare 2,5 km • 5 min
+            Cursa 2,5 km • 5 min
+        """.trimIndent())
+        assertNotNull(offer)
+        assertEquals(11.92, offer!!.fareLei, 0.001)
+        assertEquals(2.5, offer.pickupKm!!, 0.001)
+        assertEquals(2.5, offer.tripKm!!, 0.001)
+    }
+
     @Test fun rejectsTextWithoutFare() {
         assertNull(BoltOfferParser.parse("Preluare 1,2 km Cursa 4,5 km"))
     }

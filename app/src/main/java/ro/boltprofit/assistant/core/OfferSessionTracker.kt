@@ -151,13 +151,13 @@ class OfferSessionTracker(
         if (a.isNullOrBlank() || b.isNullOrBlank()) return true
         val left = normalizeAddress(a)
         val right = normalizeAddress(b)
-        if (left == right || left.contains(right) || right.contains(left)) return true
-        val leftTokens = left.split(' ').filter { it.length > 2 }.toSet()
-        val rightTokens = right.split(' ').filter { it.length > 2 }.toSet()
+        if (left == right) return true
+        val leftTokens = left.split(' ').filter { it.length > 2 || it.all(Char::isDigit) }.toSet()
+        val rightTokens = right.split(' ').filter { it.length > 2 || it.all(Char::isDigit) }.toSet()
         if (leftTokens.isEmpty() || rightTokens.isEmpty()) return false
         val overlap = leftTokens.intersect(rightTokens).size.toDouble() /
             minOf(leftTokens.size, rightTokens.size).toDouble()
-        return overlap >= 0.7
+        return overlap >= 0.6
     }
 
     private fun normalizeAddress(value: String): String =

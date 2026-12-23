@@ -614,6 +614,13 @@ class BoltAccessibilityService : AccessibilityService() {
         pendingFareLei = offer.fareLei
         pendingNetLeiPerKm = analysis.netLeiPerKm
 
+        // Render immediately. A Room migration/write problem must not suppress the
+        // live offer HUD; persistence and personal-history advice are secondary operations.
+        val immediateAdvice = RideOfferAdvisor.evaluate(offer, analysis, emptyList())
+        mainHandler.post {
+            OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, immediateAdvice)
+        }
+
         scope.launch {
             try {
                 val dao = AppDatabase.get(this@BoltAccessibilityService).rideDao()
@@ -637,19 +644,32 @@ class BoltAccessibilityService : AccessibilityService() {
                         serviceType = offer.serviceType
                     )
                 )
-                val history = dao.observeAll().first()
+                val history = try { dao.observeAll().first() } catch (error: Exception) {
+                    Log.w(TAG, "Offer saved but personal history could not be loaded", error)
+                    emptyList()
+                }
                 val advice = RideOfferAdvisor.evaluate(offer, analysis, history)
                 mainHandler.post {
+                    // Only the latest visible offer owns the decision state.
                     OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
                     pendingOfferId = id
                     pendingPlatform = platform
                     pendingOffer = offer
                     pendingCosts = costs
                     pendingOfferAt = SystemClock.elapsedRealtime()
+                    pendingFareLei = offer.fareLei
+                    pendingNetLeiPerKm = analysis.netLeiPerKm
                     scheduleDecisionTimeout(id, platform)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Could not save $platform offer", e)
+            } catch (error: Exception) {
+                Log.e(TAG, "HUD shown, but $platform offer could not be persisted", error)
+                mainHandler.post {
+                    Toast.makeText(
+                        this@BoltAccessibilityService,
+                        "RidePulse a citit oferta, dar nu a putut salva istoricul. Verifică baza de date.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
         Log.i(TAG, "$platform offer recorded: fare=${offer.fareLei}; km=${analysis.totalKm}; verdict=${analysis.verdict}")

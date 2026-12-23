@@ -16,6 +16,7 @@ import ro.boltprofit.assistant.core.RideAnalysis
 import ro.boltprofit.assistant.core.RideCalculator
 import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.VehicleCosts
+import ro.boltprofit.assistant.core.RideOfferAdvice
 import java.util.Locale
 
 /**
@@ -31,14 +32,14 @@ object OfferOverlay {
     private var dismissRunnable: Runnable? = null
 
     fun show(context: Context, offer: RideOffer, sourceText: String, costs: VehicleCosts, platform: String = "BOLT") {
-        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform)
+        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform, null)
     }
 
     fun show(context: Context, offer: RideOffer, analysis: RideAnalysis) {
-        showAnalysis(context, offer, analysis, "BOLT")
+        showAnalysis(context, offer, analysis, "BOLT", null)
     }
 
-    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String) {
+    fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice) {\n        showAnalysis(context, offer, analysis, platform, advice)\n    }\n\n    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
         mainHandler.post {
             hideNow()
@@ -151,6 +152,25 @@ object OfferOverlay {
                 setPadding(0, dp(appContext, 9), 0, 0)
             }
             card.addView(net)
+
+            advice?.let { recommendation ->
+                val adviceTitle = TextView(appContext).apply {
+                    text = recommendation.headline
+                    setTextColor(accent)
+                    textSize = 14f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, dp(appContext, 10), 0, dp(appContext, 2))
+                }
+                card.addView(adviceTitle)
+
+                val adviceBody = TextView(appContext).apply {
+                    text = recommendation.explanation + "\\n" + recommendation.evidence
+                    setTextColor(Color.rgb(190, 202, 195))
+                    textSize = 12f
+                    setLineSpacing(dp(appContext, 2).toFloat(), 1f)
+                }
+                card.addView(adviceBody)
+            }
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,

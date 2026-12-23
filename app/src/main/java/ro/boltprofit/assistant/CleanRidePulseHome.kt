@@ -49,6 +49,7 @@ fun CleanRidePulseHome(
     onTripRecorder: () -> Unit,
     onPrivacy: () -> Unit,
     onSettings: () -> Unit,
+    onOfferDetectionSettings: () -> Unit,
     onHistory: () -> Unit,
     hotspotInsights: List<HotspotInsight> = emptyList(),
     onHotspotNavigate: (Double, Double) -> Unit = { _, _ -> }
@@ -186,8 +187,8 @@ fun CleanRidePulseHome(
                 }
                 else -> {
                     Text("Setări și instrumente", color = TextMain, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    SimpleSetting("Costuri și praguri", "Consum, combustibil, comisioane și chirie", onSettings)
-                    SimpleSetting("Detectarea ofertelor", "Activează serviciul Accessibility", onSettings)
+                    SimpleSetting("Costuri și praguri", "Consum, preț combustibil, comisioane, chirie și praguri lei/km", onSettings)
+                    SimpleSetting("Detectarea ofertelor", "Activează sau verifică serviciul de accesibilitate pentru Uber și Bolt", onOfferDetectionSettings)
                     SimpleSetting("Widget RidePulse", "Adaugă-l din meniul Widgets al telefonului", {})
                     SimpleSetting("Instrumente suplimentare", "Înregistrare, confidențialitate și mesaje rapide") { showActions = true }
                 }
@@ -205,7 +206,8 @@ fun CleanRidePulseHome(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionRow("Pregătește Trip Recorder", "Înregistrare doar cu permisiuni și consimțământ") { showActions = false; showRecorderConsent = true }
                     ActionRow("Mod confidențial", "Oprește monitorizarea GPS și overlay-ul") { showActions = false; onPrivacy() }
-                    ActionRow("Setări", "Costuri și permisiuni") { showActions = false; onSettings() }
+                    ActionRow("Costuri și praguri", "Consum, combustibil, comisioane și praguri") { showActions = false; onSettings() }
+                    ActionRow("Detectarea ofertelor", "Permisiunea Accessibility pentru Uber și Bolt") { showActions = false; onOfferDetectionSettings() }
                 }
             },
             confirmButton = { TextButton(onClick = { showActions = false }) { Text("Închide", color = Green) } }

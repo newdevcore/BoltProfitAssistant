@@ -30,9 +30,9 @@ class OfferSessionTracker(
 
         val current = activeOffer
         if (current != null && sameOffer(current, offer)) {
-            val changed = addsInformation(current, offer)
-            activeOffer = merge(current, offer)
-            return if (changed) Result.UPDATED else Result.DUPLICATE
+            val merged = merge(current, offer)
+            activeOffer = merged
+            return if (merged != current) Result.UPDATED else Result.DUPLICATE
         }
 
         if (current != null) rememberClosed(current)
@@ -100,23 +100,14 @@ class OfferSessionTracker(
             a.serviceType != "STANDARD" && b.serviceType != "STANDARD"
         ) return false
 
-        if (!closeNullable(a.pickupKm, b.pickupKm, 0.5)) return false
-        if (!closeNullable(a.tripKm, b.tripKm, 1.0)) return false
-        if (!closeNullableInt(a.pickupDurationMinutes, b.pickupDurationMinutes, 3)) return false
-        if (!closeNullableInt(a.durationMinutes, b.durationMinutes, 3)) return false
+        if (!closeNullable(a.pickupKm, b.pickupKm, 0.3)) return false
+        if (!closeNullable(a.tripKm, b.tripKm, 0.5)) return false
+        if (!closeNullableInt(a.pickupDurationMinutes, b.pickupDurationMinutes, 2)) return false
+        if (!closeNullableInt(a.durationMinutes, b.durationMinutes, 2)) return false
         if (!compatibleAddress(a.pickupAddress, b.pickupAddress)) return false
         if (!compatibleAddress(a.destination, b.destination)) return false
         return true
     }
-
-    private fun addsInformation(a: RideOffer, b: RideOffer): Boolean =
-        (a.pickupKm == null && b.pickupKm != null) ||
-            (a.tripKm == null && b.tripKm != null) ||
-            (a.pickupDurationMinutes == null && b.pickupDurationMinutes != null) ||
-            (a.durationMinutes == null && b.durationMinutes != null) ||
-            (a.pickupAddress.isNullOrBlank() && !b.pickupAddress.isNullOrBlank()) ||
-            (a.destination.isNullOrBlank() && !b.destination.isNullOrBlank()) ||
-            (a.serviceType == "STANDARD" && b.serviceType != "STANDARD")
 
     private fun merge(a: RideOffer, b: RideOffer): RideOffer = a.copy(
         pickupKm = b.pickupKm ?: a.pickupKm,

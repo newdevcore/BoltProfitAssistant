@@ -1,5 +1,7 @@
 package ro.boltprofit.assistant.core
 
+import java.util.Locale
+
 /** Parser for Romanian Bolt Driver offer text. Missing OCR fields remain null. */
 object BoltOfferParser {
     private val money = Regex(

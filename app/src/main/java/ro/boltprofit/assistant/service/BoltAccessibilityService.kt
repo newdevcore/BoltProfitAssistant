@@ -19,10 +19,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
 import ro.boltprofit.assistant.core.RideCalculator
+import ro.boltprofit.assistant.core.RideOfferAdvisor
 import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.UberOfferParser
 import ro.boltprofit.assistant.core.VehicleCosts
@@ -363,11 +365,11 @@ class BoltAccessibilityService : AccessibilityService() {
         val analysis = RideCalculator.calculate(offer, costs)
         pendingFareLei = offer.fareLei
         pendingNetLeiPerKm = analysis.netLeiPerKm
-        OfferOverlay.show(this, offer, rawText, costs, platform)
 
         scope.launch {
             try {
-                val id = AppDatabase.get(this@BoltAccessibilityService).rideDao().insert(
+                val dao = AppDatabase.get(this@BoltAccessibilityService).rideDao()
+                val id = dao.insert(
                     RideRecord(
                         fareLei = offer.fareLei,
                         pickupKm = offer.pickupKm,
@@ -387,7 +389,10 @@ class BoltAccessibilityService : AccessibilityService() {
                         serviceType = offer.serviceType
                     )
                 )
+                val history = dao.observeAll().first()
+                val advice = RideOfferAdvisor.evaluate(offer, analysis, history)
                 mainHandler.post {
+                    OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, advice)
                     pendingOfferId = id
                     pendingPlatform = platform
                     scheduleDecisionTimeout(id, platform)

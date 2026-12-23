@@ -50,7 +50,8 @@ fun CleanRidePulseHome(
     onPrivacy: () -> Unit,
     onSettings: () -> Unit,
     onHistory: () -> Unit,
-    hotspotInsights: List<HotspotInsight> = emptyList()
+    hotspotInsights: List<HotspotInsight> = emptyList(),
+    onHotspotNavigate: (Double, Double) -> Unit = { _, _ -> }
 ) {
     var page by remember { mutableIntStateOf(0) }
     var showActions by remember { mutableStateOf(false) }
@@ -168,10 +169,11 @@ fun CleanRidePulseHome(
                         }
                     } else {
                         hotspotInsights.take(3).forEach { insight ->
-                            Surface(color = Panel, shape = RoundedCornerShape(16.dp)) {
+                            Surface(onClick = { onHotspotNavigate(insight.centerLat, insight.centerLon) }, color = Panel, shape = RoundedCornerShape(16.dp)) {
                                 Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text(HotspotEngine.label(insight), color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text("Randament observat pe traseele tale. Nu este o estimare a cererii live.", color = TextMuted, fontSize = 11.sp)
+                                    Text(String.format(java.util.Locale("ro", "RO"), "%.4f, %.4f", insight.centerLat, insight.centerLon), color = Green, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Randament observat pe traseele tale. Atinge pentru a vedea zona pe hartă; nu este o estimare a cererii live.", color = TextMuted, fontSize = 11.sp)
                                 }
                             }
                         }

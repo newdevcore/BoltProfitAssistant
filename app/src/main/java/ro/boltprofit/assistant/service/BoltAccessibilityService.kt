@@ -122,16 +122,17 @@ class BoltAccessibilityService : AccessibilityService() {
         val eventPackage = event.packageName?.toString().orEmpty()
         val eventPlatform = platformForPackage(eventPackage) ?: return
 
-        // Read both the event's source node and the active driver window. Do not require
-        // rootInActiveWindow to match: overlays, split-screen and dialogs can change focus.
-        val eventSource = try { event.source } catch (_: Exception) { null }
-        val eventText = buildString {
+        // Read the event node and the active driver window, but use only one hierarchy.
+        // Concatenating both commonly duplicated the same km labels and corrupted parsing.
+        val eventMetaText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
-            if (eventSource?.packageName?.toString() == eventPackage) {
-                try { collectText(eventSource, this) } catch (error: Exception) {
-                    Log.d(TAG, "Could not read event source tree", error)
-                }
+        }
+        val eventSource = try { event.source } catch (_: Exception) { null }
+        val sourceText = StringBuilder()
+        if (eventSource?.packageName?.toString() == eventPackage) {
+            try { collectText(eventSource, sourceText) } catch (error: Exception) {
+                Log.d(TAG, "Could not read event source tree", error)
             }
         }
         try { eventSource?.recycle() } catch (_: Exception) { }
@@ -145,7 +146,12 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         try { activeRoot?.recycle() } catch (_: Exception) { }
 
-        val combinedText = "$eventText\n$windowText".trim()
+        val combinedText = when {
+            windowText.isNotBlank() -> windowText.toString()
+            sourceText.isNotBlank() -> sourceText.toString()
+            else -> eventMetaText
+        }.take(MAX_ACCESSIBILITY_TEXT_CHARS)
+        val eventText = eventMetaText.ifBlank { combinedText }
         updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
 
@@ -699,7 +705,7 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 700L
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
-        private const val OFFER_ASSEMBLY_SETTLE_MS = 450L
+        private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L

@@ -47,7 +47,13 @@ object RideCalculator {
     fun calculate(offer: RideOffer, costs: VehicleCosts): RideAnalysis {
         val trip = offer.tripKm ?: 0.0
         val total = trip + (offer.pickupKm ?: 0.0)
-        if (!costs.commissionConfigured || total <= 0.0 || offer.fareLei <= 0.0) {
+        if (!costs.commissionConfigured || offer.pickupKm == null || offer.tripKm == null ||
+            !offer.pickupKm.isFinite() || !offer.tripKm.isFinite() ||
+            offer.pickupKm < 0.0 || offer.tripKm <= 0.0 || total <= 0.0 ||
+            !offer.fareLei.isFinite() || offer.fareLei <= 0.0
+        ) {
+            // An offer with only one distance is not evaluable: do not present a false
+            // lei/km verdict using a partial route length.
             return RideAnalysis(total, 0.0, 0.0, 0.0, 0.0, 0.0, Verdict.INCOMPLETE)
         }
         val fuel = total * costs.consumptionLitersPer100Km / 100.0 * costs.fuelPriceLeiPerLiter

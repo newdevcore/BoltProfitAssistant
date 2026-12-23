@@ -1,4 +1,5 @@
 name: Build RidePulse Android app
+# Trigger build for latest RidePulse changes
 on:
   push:
     branches: [ "main", "launcher3-base", "ridepulse-standalone" ]

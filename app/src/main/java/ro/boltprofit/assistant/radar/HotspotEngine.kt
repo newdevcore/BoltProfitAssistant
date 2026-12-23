@@ -15,7 +15,7 @@ data class HotspotInsight(
     val centerLon: Double,
     val averageLeiPerKm: Double,
     val sampleCount: Int,
-    val confidencePercent: Int = 0,
+    val dataCoveragePercent: Int = 0,
     val lastObservedAt: Long = 0L
 )
 
@@ -67,11 +67,11 @@ object HotspotEngine {
                 centerLon = values.map { it.longitude }.average(),
                 averageLeiPerKm = weighted / weights,
                 sampleCount = values.size,
-                confidencePercent = confidence,
+                dataCoveragePercent = confidence,
                 lastObservedAt = values.maxOf { it.timestamp }
             )
         }.sortedWith(compareByDescending<HotspotInsight> {
-            it.averageLeiPerKm * it.confidencePercent / 100.0
+            it.averageLeiPerKm * it.dataCoveragePercent / 100.0
         }.thenByDescending { it.sampleCount })
     }
 
@@ -98,7 +98,7 @@ object HotspotEngine {
             }
             .filter { it.distanceKm <= maxDistanceKm }
             .minByOrNull {
-                it.distanceKm / (1.0 + it.insight.averageLeiPerKm * it.insight.confidencePercent / 100.0)
+                it.distanceKm / (1.0 + it.insight.averageLeiPerKm * it.insight.dataCoveragePercent / 100.0)
             }
     }
 
@@ -109,9 +109,9 @@ object HotspotEngine {
         }
         return String.format(
             Locale("ro", "RO"),
-            "%s %02d:00–%02d:00 • %.2f lei/km • %d observații • %d%% încredere",
+            "%s %02d:00–%02d:00 • %.2f lei/km • %d observații • %d%% acoperire date",
             day, insight.hour, (insight.hour + 1) % 24, insight.averageLeiPerKm,
-            insight.sampleCount, insight.confidencePercent
+            insight.sampleCount, insight.dataCoveragePercent
         )
     }
 

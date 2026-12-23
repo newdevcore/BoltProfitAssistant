@@ -109,9 +109,9 @@ class LocationTelemetryService : Service() {
                 RidePulseState.addFuelCost(fuelCost)
                 RidePulseState.addDistance(0.0, distanceKm)
                 val now = location.time
-                val speed = if (location.hasSpeed()) location.speed else distanceKm * 1000.0 / (elapsed / 1000.0)
+                val speed = if (location.hasSpeed()) location.speed.toDouble() else distanceKm * 1000.0 / (elapsed / 1000.0)
                 // Record only slow/stationary availability observations, not ordinary transit.
-                if (speed <= 2.5f && now - lastWaitSampleAt >= 5 * 60_000L) {
+                if (speed <= 2.5 && now - lastWaitSampleAt >= 5 * 60_000L) {
                     lastWaitSampleAt = now
                     scope.launch {
                         try {

@@ -120,7 +120,19 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val eventPackage = event.packageName?.toString().orEmpty()
-        val eventPlatform = platformForPackage(eventPackage) ?: return
+        val eventPlatform = platformForPackage(eventPackage)
+        if (eventPlatform == null) {
+            // Offers can be rendered in a separate driver-owned bubble while another app
+            // (or System UI) owns the accessibility event. Inspect only visible windows
+            // belonging to the two explicitly supported driver packages.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            ) {
+                captureVisibleDriverWindows()
+            }
+            return
+        }
 
         // Read the event node and the active driver window, but use only one hierarchy.
         // Concatenating both commonly duplicated the same km labels and corrupted parsing.
@@ -293,6 +305,23 @@ class BoltAccessibilityService : AccessibilityService() {
             screenshotInFlight = false
             Log.w(TAG, "$platform window screenshot request failed; trying display capture", error)
             captureDisplayFallback(platform)
+        }
+    }
+
+    private fun captureVisibleDriverWindows() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || screenshotInFlight) return
+        val visibleWindows = try { windows.toList() } catch (error: Exception) {
+            Log.d(TAG, "Could not enumerate visible windows", error)
+            return
+        }
+        for (window in visibleWindows) {
+            val root = try { window.root } catch (_: Exception) { null } ?: continue
+            val platform = platformForPackage(root.packageName?.toString().orEmpty())
+            try { root.recycle() } catch (_: Exception) { }
+            if (platform != null) {
+                captureOfferScreenshot(platform, window.id, "")
+                return
+            }
         }
     }
 

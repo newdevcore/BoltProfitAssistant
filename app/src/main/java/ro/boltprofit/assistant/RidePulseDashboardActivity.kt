@@ -2,6 +2,7 @@ package ro.boltprofit.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -134,7 +135,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 }
                 CleanRidePulseHome(
                     snapshot = RidePulseState.snapshot.collectAsState().value,
-                    onStartShift = { RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP); requestLocation() },
+                    onStartShift = { startShiftWithPermissionChecks() },
                     onStopShift = { finishShift() },
                     onUber = { RidePulseIntents.launch(this, RidePulseIntents.UBER) },
                     onBolt = { RidePulseIntents.launch(this, RidePulseIntents.BOLT) },
@@ -317,6 +318,36 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 toast("Metadatele incidentului au fost salvate: ${file.name}")
             }
             .addOnFailureListener { toast("Nu am putut citi ultima poziție GPS.") }
+    }
+
+    private fun isOfferAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, BoltAccessibilityService::class.java)
+        return enabled.split(':').any { entry ->
+            ComponentName.unflattenFromString(entry) == expected
+        }
+    }
+
+    /** Do not start a shift silently when the two permissions required for offer HUD are missing. */
+    private fun startShiftWithPermissionChecks() {
+        if (!isOfferAccessibilityEnabled()) {
+            toast("Activează RidePulse în Accesibilitate pentru a detecta ofertele Uber și Bolt.")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Permite RidePulse să se afișeze peste alte aplicații pentru a vedea overlay-ul ofertelor.")
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP)
+        requestLocation()
+        toast("RidePulse monitorizează ofertele Uber și Bolt.")
     }
 
     private fun openAccessibilitySettings() =

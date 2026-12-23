@@ -1,24 +1,55 @@
 package ro.boltprofit.assistant.core
 
-/** Parser for Romanian Bolt Driver offer text. Incomplete distance data is rejected. */
+/** Parser for Romanian Bolt Driver offer text. Missing OCR fields remain null. */
 object BoltOfferParser {
-    private val money = Regex("(?<![\\d])((?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?)\\s*(?:lei|ron)", RegexOption.IGNORE_CASE)
+    private val money = Regex(
+        "((?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?)\\s*(?:lei|ron)\\b|" +
+            "\\b(?:lei|ron)\\s*((?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:[,.]\\d{1,2})?)",
+        RegexOption.IGNORE_CASE
+    )
     private val km = Regex("(\\d+(?:[,.]\\d+)?)\\s*km\\b", RegexOption.IGNORE_CASE)
-    private val minutes = Regex("(\\d{1,3})\\s*(?:min|minut|minute)(?:\\s|$|[•,])", RegexOption.IGNORE_CASE)
+    private val minutes = Regex("(\\d{1,3})\\s*(?:min(?:ut(?:e)?)?)(?:\\.|\\s|$|[•,])", RegexOption.IGNORE_CASE)
+    private val offerContext = Regex(
+        "\\b(preluare|pickup|curs[aă]?|trip|destina(?:ție|tie)|dropoff|accept[aă]?|ofert[aă]?|\\d+\\s*km|\\d+\\s*min)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    private data class DistanceHit(val value: Double, val prefix: String)
 
     fun parse(text: String): RideOffer? {
-        val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ')
+        val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\r', '\n')
         val fareMatch = money.find(normalized) ?: return null
-        val fare = parseNumber(fareMatch.groupValues[1]) ?: return null
-        val card = normalized.substring(fareMatch.range.last + 1).take(1000)
-        val distances = km.findAll(card).mapNotNull { parseNumber(it.groupValues[1]) }.toList()
-        if (distances.size < 2) return null
-        val pickup = distances[0]
-        val trip = distances[1]
-        val minuteValues = minutes.findAll(card).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
+        val rawFare = fareMatch.groupValues[1].ifBlank { fareMatch.groupValues[2] }
+        val fare = parseNumber(rawFare) ?: return null
+        if (!fare.isFinite() || fare <= 0.0 || fare > 10000.0) return null
+
+        val card = normalized.substring(fareMatch.range.last + 1).take(1400)
+        if (!offerContext.containsMatchIn(card)) return null
+
+        val distanceHits = km.findAll(card).mapNotNull { match ->
+            val value = parseNumber(match.groupValues[1]) ?: return@mapNotNull null
+            if (!value.isFinite() || value < 0.0 || value > 300.0) return@mapNotNull null
+            val lineStart = card.lastIndexOf('\n', match.range.first).let { if (it < 0) 0 else it + 1 }
+            DistanceHit(value, card.substring(lineStart, match.range.first).lowercase(Locale.ROOT))
+        }.toList()
+
+        fun isPickup(prefix: String): Boolean =
+            prefix.contains("preluare") || prefix.contains("pickup") ||
+                Regex("\\bla\\s+\\d+\\s*min").containsMatchIn(prefix)
+
+        fun isTrip(prefix: String): Boolean =
+            prefix.contains("curs") || prefix.contains("trip") ||
+                prefix.contains("destina") || prefix.contains("dropoff")
+
+        val explicitPickup = distanceHits.firstOrNull { isPickup(it.prefix) }
+        val explicitTrip = distanceHits.firstOrNull { isTrip(it.prefix) && it !== explicitPickup }
+        val pickupHit = explicitPickup ?: if (distanceHits.size >= 2 && explicitTrip == null) distanceHits[0] else null
+        val tripHit = explicitTrip ?: distanceHits.firstOrNull { it !== pickupHit && it !== explicitPickup }
+
+        val minuteValues = minutes.findAll(card).mapNotNull { it.groupValues[1].toIntOrNull() }
+            .filter { it in 1..300 }.toList()
         val pickupDuration = minuteValues.getOrNull(0).takeIf { minuteValues.size >= 2 }
         val duration = if (minuteValues.size >= 2) minuteValues[1] else minuteValues.firstOrNull()
-        if (pickup < 0.0 || trip <= 0.0 || fare <= 0.0) return null
 
         val lines = card.lines().map { it.trim() }.filter { it.isNotBlank() }
         val pickupIndex = lines.indexOfFirst { it.contains("preluare", true) || it.contains("pickup", true) }
@@ -27,11 +58,22 @@ object BoltOfferParser {
         val destination = if (tripIndex >= 0) lines.getOrNull(tripIndex + 1)?.takeIf(::looksLikeAddress) else null
         val serviceType = classifyService(normalized)
         val exclusive = Regex("\\b(exclusiv|priority)\\b", RegexOption.IGNORE_CASE).containsMatchIn(normalized)
-        return RideOffer(fare, pickup, trip, duration, destination, exclusive, pickupAddress, serviceType, pickupDuration)
+
+        return RideOffer(
+            fareLei = fare,
+            pickupKm = pickupHit?.value,
+            tripKm = tripHit?.value,
+            durationMinutes = duration,
+            destination = destination,
+            isExclusive = exclusive,
+            pickupAddress = pickupAddress,
+            serviceType = serviceType,
+            pickupDurationMinutes = pickupDuration
+        )
     }
 
     private fun classifyService(text: String): String {
-        val value = text.lowercase(java.util.Locale.ROOT)
+        val value = text.lowercase(Locale.ROOT)
             .replace("ă", "a").replace("â", "a").replace("î", "i")
             .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
         return when {
@@ -47,7 +89,7 @@ object BoltOfferParser {
     }
 
     private fun looksLikeAddress(value: String): Boolean {
-        val normalized = value.trim().lowercase(java.util.Locale.ROOT)
+        val normalized = value.trim().lowercase(Locale.ROOT)
             .replace("ă", "a").replace("â", "a").replace("î", "i")
             .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
         if (normalized in setOf("destinatie", "preluare", "pickup", "dropoff", "adresa", "address", "cursa", "cursă")) return false

@@ -580,17 +580,9 @@ class BoltAccessibilityService : AccessibilityService() {
         val existingOffer = pendingOffer
         val withinRefinementWindow = existingId != null &&
             pendingPlatform == platform &&
+            pendingOfferSessionId == sessionId &&
             now - pendingOfferAt <= PENDING_OFFER_REFINE_WINDOW_MS
-        val sameOffer = existingOffer != null &&
-            kotlin.math.abs(existingOffer.fareLei - offer.fareLei) < 0.02 &&
-            (existingOffer.serviceType == offer.serviceType ||
-                existingOffer.serviceType == "STANDARD" || offer.serviceType == "STANDARD") &&
-            existingOffer.isExclusive == offer.isExclusive &&
-            (existingOffer.pickupKm == null || offer.pickupKm == null ||
-                kotlin.math.abs(existingOffer.pickupKm - offer.pickupKm) <= 0.4) &&
-            (existingOffer.tripKm == null || offer.tripKm == null ||
-                kotlin.math.abs(existingOffer.tripKm - offer.tripKm) <= 1.0)
-        if (withinRefinementWindow && sameOffer && existingOffer != null && existingId != null) {
+        if (withinRefinementWindow && existingOffer != null && existingId != null) {
             val merged = mergeOfferFragments(existingOffer, offer)
             if (merged != existingOffer) {
                 val costs = pendingCosts
@@ -622,7 +614,7 @@ class BoltAccessibilityService : AccessibilityService() {
                             val history = dao.observeAll().first()
                             val advice = RideOfferAdvisor.evaluate(merged, refinedAnalysis, history)
                             mainHandler.post {
-                                if (pendingOfferId == existingId) {
+                                if (pendingOfferId == existingId && pendingOfferSessionId == sessionId) {
                                     overlayPlatform = platform
                                     OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice)
                                 }
@@ -804,6 +796,7 @@ class BoltAccessibilityService : AccessibilityService() {
         val id = pendingOfferId ?: return
         val previousPlatform = pendingPlatform ?: return
         Log.d(TAG, "Closing previous pending $previousPlatform offer before handling $newPlatform")
+        pendingOfferSessionId?.let { offerSessions(previousPlatform).closeActive(it) }
         updateDecision(id, "NEACCEPTATĂ")
     }
 

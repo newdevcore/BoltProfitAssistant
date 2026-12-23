@@ -657,10 +657,20 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
-        if (node == null) return
-        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
-        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
-        for (i in 0 until node.childCount) collectText(node.getChild(i), out)
+        if (node == null || out.length >= MAX_ACCESSIBILITY_TEXT_CHARS) return
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
+        }
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
+        }
+        for (i in 0 until node.childCount) {
+            if (out.length >= MAX_ACCESSIBILITY_TEXT_CHARS) break
+            val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+            try { collectText(child, out) } finally {
+                try { child.recycle() } catch (_: Exception) { }
+            }
+        }
     }
 
     override fun onInterrupt() = Unit
@@ -690,6 +700,7 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val SCREENSHOT_INTERVAL_MS = 700L
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
         private const val OFFER_ASSEMBLY_SETTLE_MS = 450L
+        private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L
         private const val MAX_RECENT_FINGERPRINTS = 100

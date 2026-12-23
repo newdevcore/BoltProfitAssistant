@@ -51,6 +51,10 @@ class OfferSessionTracker(
         return true
     }
 
+    @Synchronized
+    fun isActive(offer: RideOffer): Boolean =
+        activeOffer?.let { sameOffer(it, offer) } == true
+
     /** Ends the active visual offer, retaining it until the card has disappeared. */
     @Synchronized
     fun closeActive(): RideOffer? {

@@ -51,6 +51,7 @@ fun CleanRidePulseHome(
 ) {
     var page by remember { mutableIntStateOf(0) }
     var showActions by remember { mutableStateOf(false) }
+    var showRecorderConsent by remember { mutableStateOf(false) }
     val active = snapshot.phase != RidePulsePhase.OFF_SHIFT && snapshot.phase != RidePulsePhase.PRIVACY_LOCKED
     val phaseText = when (snapshot.phase) {
         RidePulsePhase.OFF_SHIFT -> "Ești offline"
@@ -179,7 +180,7 @@ fun CleanRidePulseHome(
             title = { Text("Acțiuni rapide", color = TextMain) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionRow("Pregătește Trip Recorder", "Înregistrare doar cu permisiuni și consimțământ") { showActions = false; onTripRecorder() }
+                    ActionRow("Pregătește Trip Recorder", "Înregistrare doar cu permisiuni și consimțământ") { showActions = false; showRecorderConsent = true }
                     ActionRow("Mod confidențial", "Oprește monitorizarea GPS și overlay-ul") { showActions = false; onPrivacy() }
                     ActionRow("Setări", "Costuri și permisiuni") { showActions = false; onSettings() }
                 }
@@ -187,6 +188,21 @@ fun CleanRidePulseHome(
             confirmButton = { TextButton(onClick = { showActions = false }) { Text("Închide", color = Green) } }
         )
     }
+    if (showRecorderConsent) {
+        AlertDialog(
+            onDismissRequest = { showRecorderConsent = false },
+            containerColor = Panel,
+            title = { Text("Trip Recorder", color = TextMain) },
+            text = { Text("Audio și locația pot fi asociate cursei acceptate. Înainte de activare, informează pasagerul și obține consimțământul explicit al tuturor persoanelor care pot fi înregistrate. Android va afișa notificarea serviciului activ.", color = TextMuted) },
+            confirmButton = {
+                TextButton(onClick = { showRecorderConsent = false; onTripRecorder() }) {
+                    Text("Am consimțământul", color = Green)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showRecorderConsent = false }) { Text("Anulează", color = TextMuted) } }
+        )
+    }
+
 }
 
 @Composable

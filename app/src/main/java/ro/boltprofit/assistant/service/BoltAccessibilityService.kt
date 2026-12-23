@@ -310,17 +310,20 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     private var screenScanRunnable: Runnable? = null
+    private var nextWindowScanIndex = 0
 
     private fun startDriverWindowPolling() {
         if (screenScanRunnable != null) return
         val task = object : Runnable {
             override fun run() {
-                val visibleTarget = findVisibleDriverWindow()
-                if (visibleTarget == null) {
+                val visibleTargets = findVisibleDriverWindows()
+                if (visibleTargets.isEmpty()) {
                     screenScanRunnable = null
                     return
                 }
-                captureOfferScreenshot(visibleTarget.first, visibleTarget.second)
+                val target = visibleTargets[nextWindowScanIndex % visibleTargets.size]
+                nextWindowScanIndex = (nextWindowScanIndex + 1) % visibleTargets.size
+                captureOfferScreenshot(target.first, target.second)
                 mainHandler.postDelayed(this, SCREEN_SCAN_INTERVAL_MS)
             }
         }
@@ -328,33 +331,19 @@ class BoltAccessibilityService : AccessibilityService() {
         mainHandler.post(task)
     }
 
-    private fun findVisibleDriverWindow(): Pair<String, Int>? {
-        val visibleWindows = try { windows.toList() } catch (_: Exception) { return null }
-        for (window in visibleWindows) {
-            val root = try { window.root } catch (_: Exception) { null } ?: continue
+    private fun findVisibleDriverWindows(): List<Pair<String, Int>> {
+        val visibleWindows = try { windows.toList() } catch (_: Exception) { return emptyList() }
+        return visibleWindows.mapNotNull { window ->
+            val root = try { window.root } catch (_: Exception) { null } ?: return@mapNotNull null
             val platform = platformForPackage(root.packageName?.toString().orEmpty())
             try { root.recycle() } catch (_: Exception) { }
-            if (platform != null) return platform to window.id
-        }
-        return null
+            platform?.let { it to window.id }
+        }.distinct()
     }
 
     private fun captureVisibleDriverWindows() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || screenshotInFlight) return
-        val visibleWindows = try { windows.toList() } catch (error: Exception) {
-            Log.d(TAG, "Could not enumerate visible windows", error)
-            return
-        }
-        for (window in visibleWindows) {
-            val root = try { window.root } catch (_: Exception) { null } ?: continue
-            val platform = platformForPackage(root.packageName?.toString().orEmpty())
-            try { root.recycle() } catch (_: Exception) { }
-            if (platform != null) {
-                captureOfferScreenshot(platform, window.id)
-                startDriverWindowPolling()
-                return
-            }
-        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        startDriverWindowPolling()
     }
 
     private fun captureDisplayFallback(platform: String) {

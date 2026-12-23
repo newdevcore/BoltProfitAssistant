@@ -173,10 +173,11 @@ class BoltAccessibilityService : AccessibilityService() {
             queueOffer(eventPlatform, it, combinedText)
         }
 
-        // Screenshot OCR is independent of root-window matching. On Android 14+ capture
-        // the actual driver window so our own floating card cannot contaminate the OCR.
+        // Keep a low-rate OCR scan active while a supported driver window is visible.
+        // Some offer cards are rendered in custom views and emit no useful text-change event.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            captureOfferScreenshot(eventPlatform, event.windowId, combinedText)
+            captureOfferScreenshot(eventPlatform, event.windowId)
+            startDriverWindowPolling()
         }
     }
 
@@ -238,7 +239,7 @@ class BoltAccessibilityService : AccessibilityService() {
 
     @Volatile private var screenshotInFlight = false
 
-    private fun captureOfferScreenshot(platform: String, windowId: Int, fallbackText: String) {
+    private fun captureOfferScreenshot(platform: String, windowId: Int) {
         val now = SystemClock.elapsedRealtime()
         if (screenshotInFlight || now - lastScreenshotAt < SCREENSHOT_INTERVAL_MS) return
         screenshotInFlight = true
@@ -308,6 +309,36 @@ class BoltAccessibilityService : AccessibilityService() {
         }
     }
 
+    private var screenScanRunnable: Runnable? = null
+
+    private fun startDriverWindowPolling() {
+        if (screenScanRunnable != null) return
+        val task = object : Runnable {
+            override fun run() {
+                val visibleTarget = findVisibleDriverWindow()
+                if (visibleTarget == null) {
+                    screenScanRunnable = null
+                    return
+                }
+                captureOfferScreenshot(visibleTarget.first, visibleTarget.second)
+                mainHandler.postDelayed(this, SCREEN_SCAN_INTERVAL_MS)
+            }
+        }
+        screenScanRunnable = task
+        mainHandler.post(task)
+    }
+
+    private fun findVisibleDriverWindow(): Pair<String, Int>? {
+        val visibleWindows = try { windows.toList() } catch (_: Exception) { return null }
+        for (window in visibleWindows) {
+            val root = try { window.root } catch (_: Exception) { null } ?: continue
+            val platform = platformForPackage(root.packageName?.toString().orEmpty())
+            try { root.recycle() } catch (_: Exception) { }
+            if (platform != null) return platform to window.id
+        }
+        return null
+    }
+
     private fun captureVisibleDriverWindows() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || screenshotInFlight) return
         val visibleWindows = try { windows.toList() } catch (error: Exception) {
@@ -319,7 +350,8 @@ class BoltAccessibilityService : AccessibilityService() {
             val platform = platformForPackage(root.packageName?.toString().orEmpty())
             try { root.recycle() } catch (_: Exception) { }
             if (platform != null) {
-                captureOfferScreenshot(platform, window.id, "")
+                captureOfferScreenshot(platform, window.id)
+                startDriverWindowPolling()
                 return
             }
         }
@@ -712,6 +744,8 @@ class BoltAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
+        screenScanRunnable?.let(mainHandler::removeCallbacks)
+        screenScanRunnable = null
         pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
         pendingOfferAssemblies.clear()
         if (::ocr.isInitialized) ocr.close()
@@ -735,6 +769,7 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val SCREENSHOT_INTERVAL_MS = 700L
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
         private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
+        private const val SCREEN_SCAN_INTERVAL_MS = 1000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L

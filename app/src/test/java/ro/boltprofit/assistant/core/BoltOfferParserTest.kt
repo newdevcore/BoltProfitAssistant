@@ -66,6 +66,13 @@ class BoltOfferParserTest {
         assertEquals(2.4, offer.tripKm!!, 0.001)
     }
 
+    @Test fun assignsUnlabelledPickupWhenTripLineIsExplicit() {
+        val offer = BoltOfferParser.parse("12,50 lei\\n1,2 km\\nCursa 4,5 km")
+        assertNotNull(offer)
+        assertEquals(1.2, offer!!.pickupKm!!, 0.001)
+        assertEquals(4.5, offer.tripKm!!, 0.001)
+    }
+
     @Test fun rejectsTextWithoutFare() {
         assertNull(BoltOfferParser.parse("Preluare 1,2 km Cursa 4,5 km"))
     }

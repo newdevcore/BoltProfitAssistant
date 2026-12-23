@@ -125,15 +125,24 @@ class BoltAccessibilityService : AccessibilityService() {
         val eventPackage = event.packageName?.toString().orEmpty()
         val eventPlatform = platformForPackage(eventPackage)
         if (eventPlatform == null) {
-            // Do not keep scanning a background Uber/Bolt window after the driver leaves
-            // the app. Otherwise OCR can repeatedly rediscover stale offer text and keep
-            // recreating the overlay on the launcher or in unrelated apps.
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                stopDriverWindowPolling()
-                pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
-                pendingOfferAssemblies.clear()
-                OfferOverlay.hide(this@BoltAccessibilityService)
-                Log.d(TAG, "Foreground left Uber/Bolt ($eventPackage); offer overlay dismissed")
+            // Uber/Bolt may display a real driver-owned offer window above another app.
+            // Keep OCR alive only while such a window is actually visible; do not infer
+            // that the driver app is gone merely because the foreground package changed.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            ) {
+                val visibleDriverWindows = findVisibleDriverWindows()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && visibleDriverWindows.isNotEmpty()) {
+                    startDriverWindowPolling()
+                    Log.d(TAG, "Driver-owned overlay visible above $eventPackage; continuing OCR")
+                } else if (visibleDriverWindows.isEmpty()) {
+                    stopDriverWindowPolling()
+                    pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+                    pendingOfferAssemblies.clear()
+                    OfferOverlay.hide(this@BoltAccessibilityService)
+                    Log.d(TAG, "No visible Uber/Bolt window above $eventPackage; hiding stale offer overlay")
+                }
             }
             return
         }
@@ -323,6 +332,10 @@ class BoltAccessibilityService : AccessibilityService() {
                 val visibleTargets = findVisibleDriverWindows()
                 if (visibleTargets.isEmpty()) {
                     screenScanRunnable = null
+                    pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+                    pendingOfferAssemblies.clear()
+                    OfferOverlay.hide(this@BoltAccessibilityService)
+                    Log.d(TAG, "No visible driver-owned window; OCR polling stopped and overlay hidden")
                     return
                 }
                 val target = visibleTargets[nextWindowScanIndex % visibleTargets.size]

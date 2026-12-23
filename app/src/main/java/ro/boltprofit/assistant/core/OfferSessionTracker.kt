@@ -17,6 +17,8 @@ class OfferSessionTracker(
     enum class Result { NEW, UPDATED, DUPLICATE, SUPPRESSED }
 
     private var activeOffer: RideOffer? = null
+    private var activeSessionId: Long? = null
+    private var nextSessionId = 0L
     private val closedOffers = ArrayDeque<RideOffer>()
     private var consecutiveMisses = 0
 
@@ -37,6 +39,8 @@ class OfferSessionTracker(
 
         if (current != null) rememberClosed(current)
         activeOffer = offer
+        nextSessionId += 1L
+        activeSessionId = nextSessionId
         return Result.NEW
     }
 
@@ -46,10 +50,21 @@ class OfferSessionTracker(
         consecutiveMisses++
         if (consecutiveMisses < clearAfterMisses) return false
         activeOffer = null
+        activeSessionId = null
         closedOffers.clear()
         consecutiveMisses = 0
         return true
     }
+
+    @Synchronized
+    fun activeSessionId(): Long? = activeSessionId
+
+    @Synchronized
+    fun activeOffer(sessionId: Long): RideOffer? =
+        if (activeSessionId == sessionId) activeOffer else null
+
+    @Synchronized
+    fun isActive(sessionId: Long): Boolean = activeSessionId == sessionId
 
     @Synchronized
     fun isActive(offer: RideOffer): Boolean =
@@ -61,6 +76,7 @@ class OfferSessionTracker(
         val closed = activeOffer ?: return null
         rememberClosed(closed)
         activeOffer = null
+        activeSessionId = null
         consecutiveMisses = 0
         return closed
     }
@@ -68,6 +84,7 @@ class OfferSessionTracker(
     @Synchronized
     fun reset() {
         activeOffer = null
+        activeSessionId = null
         closedOffers.clear()
         consecutiveMisses = 0
     }

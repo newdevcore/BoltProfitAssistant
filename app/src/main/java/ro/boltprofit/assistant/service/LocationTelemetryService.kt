@@ -25,11 +25,13 @@ import ro.boltprofit.assistant.state.RidePulsePhase
 import ro.boltprofit.assistant.state.RidePulseState
 import ro.boltprofit.assistant.data.AppDatabase
 import ro.boltprofit.assistant.data.HotspotSampleEntity
+import ro.boltprofit.assistant.data.HotspotWaitSampleEntity
 
 class LocationTelemetryService : Service() {
     private lateinit var fused: com.google.android.gms.location.FusedLocationProviderClient
     private var previous: Location? = null
     private var lastHotspotSampleAt = 0L
+    private var lastWaitSampleAt = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -103,7 +105,30 @@ class LocationTelemetryService : Service() {
                     }
                 }
             }
-            RidePulsePhase.IDLE_MULTI_APP, RidePulsePhase.PICKUP_EN_ROUTE, RidePulsePhase.DEADHEAD_RETURN -> {
+            RidePulsePhase.IDLE_MULTI_APP -> {
+                RidePulseState.addFuelCost(fuelCost)
+                RidePulseState.addDistance(0.0, distanceKm)
+                val now = location.time
+                val speed = if (location.hasSpeed()) location.speed else distanceKm * 1000.0 / (elapsed / 1000.0)
+                // Record only slow/stationary availability observations, not ordinary transit.
+                if (speed <= 2.5f && now - lastWaitSampleAt >= 5 * 60_000L) {
+                    lastWaitSampleAt = now
+                    scope.launch {
+                        try {
+                            AppDatabase.get(this@LocationTelemetryService).rideDao().insertHotspotWaitSample(
+                                HotspotWaitSampleEntity(
+                                    latitude = location.latitude,
+                                    longitude = location.longitude,
+                                    timestamp = now
+                                )
+                            )
+                        } catch (error: Exception) {
+                            Log.w("RidePulseGPS", "Could not persist waiting-zone sample", error)
+                        }
+                    }
+                }
+            }
+            RidePulsePhase.PICKUP_EN_ROUTE, RidePulsePhase.DEADHEAD_RETURN -> {
                 RidePulseState.addFuelCost(fuelCost)
                 RidePulseState.addDistance(0.0, distanceKm)
             }

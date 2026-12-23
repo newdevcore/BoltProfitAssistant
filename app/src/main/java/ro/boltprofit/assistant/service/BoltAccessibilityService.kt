@@ -784,8 +784,13 @@ class BoltAccessibilityService : AccessibilityService() {
             "waiting for trips", "looking for rides", "searching for rides"
         ).any(text::contains)
         if (searchingForOffers) {
-            OfferOverlay.hide(this@BoltAccessibilityService)
-            Log.d(TAG, "$platform returned to searching state; hiding offer overlay")
+            val activeOfferId = pendingOfferId
+            if (activeOfferId != null && pendingPlatform == platform) {
+                updateDecision(activeOfferId, "NEACCEPTATĂ")
+            } else {
+                OfferOverlay.hide(this@BoltAccessibilityService)
+            }
+            Log.d(TAG, "$platform returned to searching state; closing active offer and hiding overlay")
         }
 
         val offlineActionVisible = listOf(

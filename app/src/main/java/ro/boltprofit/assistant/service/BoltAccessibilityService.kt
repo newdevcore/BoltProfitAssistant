@@ -145,11 +145,7 @@ class BoltAccessibilityService : AccessibilityService() {
                     startDriverWindowPolling()
                     Log.d(TAG, "Driver-owned overlay visible above $eventPackage; continuing OCR")
                 } else if (visibleDriverWindows.isEmpty()) {
-                    stopDriverWindowPolling()
-                    pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
-                    pendingOfferAssemblies.clear()
-                    OfferOverlay.hide(this@BoltAccessibilityService)
-                    Log.d(TAG, "No visible Uber/Bolt window above $eventPackage; hiding stale offer overlay")
+                    handleDriverWindowsGone()
                 }
             }
             return
@@ -291,6 +287,7 @@ class BoltAccessibilityService : AccessibilityService() {
                             if (recognizedOffer != null) {
                                 queueOffer(platform, recognizedOffer, recognized)
                             } else {
+                                recordNoOfferObservation(platform, recognized)
                                 Log.d(TAG, "$platform OCR found no offer; chars=${recognized.length}")
                             }
                         } finally {
@@ -339,11 +336,7 @@ class BoltAccessibilityService : AccessibilityService() {
             override fun run() {
                 val visibleTargets = findVisibleDriverWindows()
                 if (visibleTargets.isEmpty()) {
-                    screenScanRunnable = null
-                    pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
-                    pendingOfferAssemblies.clear()
-                    OfferOverlay.hide(this@BoltAccessibilityService)
-                    Log.d(TAG, "No visible driver-owned window; OCR polling stopped and overlay hidden")
+                    handleDriverWindowsGone()
                     return
                 }
                 val target = visibleTargets[nextWindowScanIndex % visibleTargets.size]
@@ -377,6 +370,39 @@ class BoltAccessibilityService : AccessibilityService() {
         startDriverWindowPolling()
     }
 
+    private fun recordNoOfferObservation(platform: String, recognizedText: String) {
+        if (recognizedText.isBlank()) return
+        val cleared = offerSessions(platform).observeNoOffer()
+        if (!cleared) return
+
+        pendingOfferAssemblies.remove(platform)?.flush?.let(mainHandler::removeCallbacks)
+        val activeId = pendingOfferId
+        if (activeId != null && pendingPlatform == platform) {
+            // The complete driver window no longer contains an offer card.
+            // Close the record, but the tracker has already released its visual session.
+            updateDecision(activeId, "NEACCEPTATĂ")
+        } else if (overlayPlatform == platform) {
+            OfferOverlay.hide(this@BoltAccessibilityService)
+            overlayPlatform = null
+        }
+        Log.i(TAG, "$platform offer card absent in consecutive OCR frames; session cleared")
+    }
+
+    private fun handleDriverWindowsGone() {
+        stopDriverWindowPolling()
+        pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+        pendingOfferAssemblies.clear()
+        boltOfferSessions.reset()
+        uberOfferSessions.reset()
+        val activeId = pendingOfferId
+        if (activeId != null) updateDecision(activeId, "NEACCEPTATĂ")
+        else {
+            OfferOverlay.hide(this@BoltAccessibilityService)
+            overlayPlatform = null
+        }
+        Log.d(TAG, "No visible Uber/Bolt window; visual offer sessions reset")
+    }
+
     private fun captureDisplayFallback(platform: String) {
         if (screenshotInFlight) return
         screenshotInFlight = true
@@ -400,6 +426,7 @@ class BoltAccessibilityService : AccessibilityService() {
                             try {
                                 val offer = parseOffer(platform, recognized)
                                 if (offer != null) queueOffer(platform, offer, recognized)
+                                else recordNoOfferObservation(platform, recognized)
                             } finally { bitmap.recycle() }
                         }, { error ->
                             bitmap.recycle()

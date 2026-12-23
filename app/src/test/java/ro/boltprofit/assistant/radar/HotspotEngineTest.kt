@@ -50,7 +50,7 @@ class HotspotEngineTest {
     }
 
     private companion object {
-        const val NOW = 1_800_000_000_000L
+        const val NOW = 1_800_001_800_000L
         const val DAY = 24L * 60L * 60L * 1000L
     }
 }

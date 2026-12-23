@@ -82,6 +82,12 @@ class OfferSessionTracker(
     }
 
     @Synchronized
+    fun closeActive(sessionId: Long): RideOffer? {
+        if (activeSessionId != sessionId) return null
+        return closeActive()
+    }
+
+    @Synchronized
     fun reset() {
         activeOffer = null
         activeSessionId = null

@@ -137,10 +137,13 @@ object OfferOverlay {
             val distance = TextView(appContext).apply {
                 text = String.format(
                     Locale("ro", "RO"),
-                    "Preluare  %.1f km • %d min\nCursă  %.1f km • %d min\nTotal  %.1f km • %d min",
-                    offer.pickupKm ?: 0.0, offer.pickupDurationMinutes ?: 0,
-                    offer.tripKm ?: 0.0, offer.durationMinutes ?: 0,
-                    analysis.totalKm, offer.totalDurationMinutes
+                    "Preluare  %s • %s\nCursă  %s • %s\nTotal  %s • %s",
+                    offer.pickupKm?.let { String.format(Locale("ro", "RO"), "%.1f km", it) } ?: "—",
+                    offer.pickupDurationMinutes?.let { "$it min" } ?: "—",
+                    offer.tripKm?.let { String.format(Locale("ro", "RO"), "%.1f km", it) } ?: "—",
+                    offer.durationMinutes?.let { "$it min" } ?: "—",
+                    if (offer.pickupKm != null && offer.tripKm != null) String.format(Locale("ro", "RO"), "%.1f km", analysis.totalKm) else "—",
+                    if (offer.totalDurationMinutes > 0) "${offer.totalDurationMinutes} min" else "—"
                 )
                 setTextColor(Color.WHITE)
                 textSize = 14f
@@ -149,7 +152,9 @@ object OfferOverlay {
             card.addView(distance)
 
             val net = TextView(appContext).apply {
-                text = String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
+                text = if (analysis.verdict == ro.boltprofit.assistant.core.Verdict.INCOMPLETE)
+                    "Net estimat: indisponibil până la citirea tuturor distanțelor"
+                else String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
                 setTextColor(accent)
                 textSize = 17f
                 setTypeface(typeface, Typeface.BOLD)

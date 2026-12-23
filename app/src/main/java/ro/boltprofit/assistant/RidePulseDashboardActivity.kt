@@ -124,6 +124,13 @@ class RidePulseDashboardActivity : ComponentActivity() {
         RidePulseState.initialize(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                val hotspotSamples = AppDatabase.get(this@RidePulseDashboardActivity)
+                    .rideDao().observeHotspotSamples().collectAsState(initial = emptyList()).value
+                val hotspotInsights = remember(hotspotSamples) {
+                    HotspotEngine.compute(hotspotSamples.map {
+                        HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm)
+                    })
+                }
                 CleanRidePulseHome(
                     snapshot = RidePulseState.snapshot.collectAsState().value,
                     onStartShift = { RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP); requestLocation() },
@@ -134,7 +141,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                     onTripRecorder = { armTripRecorderAfterConsent() },
                     onPrivacy = { enablePrivacyMode() },
                     onSettings = { openAccessibilitySettings() },
-                    onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") }
+                    onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") },
+                    hotspotInsights = hotspotInsights
                 )
             }
         }

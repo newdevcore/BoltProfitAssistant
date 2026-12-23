@@ -142,7 +142,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                     onPrivacy = { enablePrivacyMode() },
                     onSettings = { openAccessibilitySettings() },
                     onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") },
-                    hotspotInsights = hotspotInsights
+                    hotspotInsights = hotspotInsights,
+                    onHotspotNavigate = { lat, lon -> openHotspotOnMap(lat, lon) }
                 )
             }
         }
@@ -158,6 +159,15 @@ class RidePulseDashboardActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         RidePulseWidgetProvider.updateAll(this)
+    }
+
+    private fun openHotspotOnMap(latitude: Double, longitude: Double) {
+        val uri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(RidePulse%20-%20randament%20observat)")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            toast("Nu există o aplicație de hărți disponibilă.")
+        }
     }
 
     private fun handleWidgetAction(intent: Intent?) {

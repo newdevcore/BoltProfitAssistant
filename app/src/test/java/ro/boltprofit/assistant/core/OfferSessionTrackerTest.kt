@@ -9,13 +9,15 @@ class OfferSessionTrackerTest {
         pickup: Double? = 1.2,
         trip: Double? = 4.5,
         pickupAddress: String? = "Strada Republicii 10",
-        destination: String? = "Bulevardul Bucuresti 20"
+        destination: String? = "Bulevardul Bucuresti 20",
+        pickupMinutes: Int? = 4,
+        durationMinutes: Int? = 12
     ) = RideOffer(
         fareLei = fare,
         pickupKm = pickup,
         tripKm = trip,
-        pickupDurationMinutes = 4,
-        durationMinutes = 12,
+        pickupDurationMinutes = pickupMinutes,
+        durationMinutes = durationMinutes,
         pickupAddress = pickupAddress,
         destination = destination
     )
@@ -75,7 +77,7 @@ class OfferSessionTrackerTest {
 
     @Test fun sameFareWithoutRouteEvidenceIsNotBlacklistedAsAClosedTrip() {
         val tracker = OfferSessionTracker()
-        val partial = offer(pickup = null, trip = null, pickupAddress = null, destination = null)
+        val partial = offer(pickup = null, trip = null, pickupAddress = null, destination = null, pickupMinutes = null, durationMinutes = null)
         assertEquals(OfferSessionTracker.Result.NEW, tracker.observeOffer(partial))
         tracker.closeActive()
         assertEquals(OfferSessionTracker.Result.NEW, tracker.observeOffer(partial))

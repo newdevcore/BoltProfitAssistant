@@ -38,6 +38,10 @@ import java.util.concurrent.Executors
 class BoltAccessibilityService : AccessibilityService() {
     // Cache normalized offer identities because accessibility and OCR can see the same card.
     private val recentOfferFingerprints = LinkedHashMap<String, Long>()
+    // Offers explicitly timed out/rejected are blocked from OCR rediscovery.
+    // Driver apps can leave the last offer card in an accessibility/screenshot
+    // surface for minutes after it is no longer actionable.
+    private val dismissedOfferFingerprints = LinkedHashMap<String, Long>()
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
@@ -511,8 +515,31 @@ class BoltAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun offerFingerprint(platform: String, offer: RideOffer): String =
+        listOf(
+            platform,
+            String.format(Locale.US, "%.2f", offer.fareLei),
+            offer.serviceType,
+            "exclusive=${offer.isExclusive}"
+        ).joinToString("|")
+
+    private fun isRecentlyDismissed(platform: String, offer: RideOffer, now: Long): Boolean {
+        val fingerprint = offerFingerprint(platform, offer)
+        synchronized(dismissedOfferFingerprints) {
+            val iterator = dismissedOfferFingerprints.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value > DISMISSED_OFFER_TTL_MS) iterator.remove()
+            }
+            return dismissedOfferFingerprints.containsKey(fingerprint)
+        }
+    }
+
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
+        if (isRecentlyDismissed(platform, offer, now)) {
+            Log.d(TAG, "Ignored stale OCR rediscovery of dismissed $platform offer")
+            return
+        }
 
         // If a fare was already saved but OCR later reveals the other route fields,
         // update the same pending database row and refresh the HUD instead of creating
@@ -579,12 +606,7 @@ class BoltAccessibilityService : AccessibilityService() {
         // Stable identity across OCR snapshots: distances frequently change between
         // partial/full frames and must never turn the same visible offer into a new ride.
         // Route fields are merged into the existing pending row below instead.
-        val fingerprint = listOf(
-            platform,
-            String.format(Locale.US, "%.2f", offer.fareLei),
-            offer.serviceType,
-            "exclusive=${offer.isExclusive}"
-        ).joinToString("|")
+        val fingerprint = offerFingerprint(platform, offer)
         synchronized(recentOfferFingerprints) {
             val iterator = recentOfferFingerprints.entries.iterator()
             while (iterator.hasNext()) {
@@ -746,6 +768,19 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     private fun updateDecision(id: Long, status: String) {
+        val dismissedPlatform = pendingPlatform
+        val dismissedOffer = pendingOffer
+        if (dismissedPlatform != null && dismissedOffer != null &&
+            status != "ACCEPTATĂ"
+        ) {
+            synchronized(dismissedOfferFingerprints) {
+                dismissedOfferFingerprints[offerFingerprint(dismissedPlatform, dismissedOffer)] =
+                    SystemClock.elapsedRealtime()
+                while (dismissedOfferFingerprints.size > MAX_RECENT_FINGERPRINTS) {
+                    dismissedOfferFingerprints.remove(dismissedOfferFingerprints.keys.first())
+                }
+            }
+        }
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
         if (status == "ACCEPTATĂ" && pendingFareLei > 0.0) {
@@ -899,6 +934,7 @@ class BoltAccessibilityService : AccessibilityService() {
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val DUPLICATE_WINDOW_MS = 45000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L
+        private const val DISMISSED_OFFER_TTL_MS = 10 * 60 * 1000L
         private const val MAX_RECENT_FINGERPRINTS = 100
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }

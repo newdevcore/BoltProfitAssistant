@@ -157,7 +157,7 @@ class OfferSessionTracker(
         if (leftTokens.isEmpty() || rightTokens.isEmpty()) return false
         val overlap = leftTokens.intersect(rightTokens).size.toDouble() /
             minOf(leftTokens.size, rightTokens.size).toDouble()
-        return overlap >= 0.6
+        return overlap >= 0.7
     }
 
     private fun normalizeAddress(value: String): String =
@@ -165,6 +165,9 @@ class OfferSessionTracker(
             .replace("ă", "a").replace("â", "a").replace("î", "i")
             .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
             .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\bstrada\\b|\\bstr\\b"), "str")
+            .replace(Regex("\\bsoseaua\\b|\\bsos\\b"), "sos")
+            .replace(Regex("\\bbulevardul\\b|\\bbulevard\\b|\\bbd\\b"), "bd")
             .replace(Regex("\\s+"), " ")
             .trim()
 

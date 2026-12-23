@@ -739,6 +739,9 @@ class BoltAccessibilityService : AccessibilityService() {
         pendingOffer = null
         pendingCosts = null
         pendingOfferAt = 0L
+        // A decision closes the offer card immediately; it must not remain over
+        // the next screen while the driver app returns to its searching state.
+        OfferOverlay.hide(this@BoltAccessibilityService)
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -756,6 +759,16 @@ class BoltAccessibilityService : AccessibilityService() {
 
         // Explicit call-to-action labels reveal the current connection state:
         // "Go offline" means the driver is online; "Go online" means offline.
+        val searchingForOffers = listOf(
+            "se cauta curse", "cautam curse", "searching for trips",
+            "looking for trips", "finding trips", "waiting for requests",
+            "waiting for trips", "looking for rides", "searching for rides"
+        ).any(text::contains)
+        if (searchingForOffers) {
+            OfferOverlay.hide(this@BoltAccessibilityService)
+            Log.d(TAG, "$platform returned to searching state; hiding offer overlay")
+        }
+
         val offlineActionVisible = listOf(
             "go online", "become online", "conecteaza-te", "conecteaza te",
             "devino online", "esti offline", "you're offline", "you are offline",

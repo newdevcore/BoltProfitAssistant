@@ -165,11 +165,17 @@ class OfferSessionTracker(
             .replace("ă", "a").replace("â", "a").replace("î", "i")
             .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
             .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\bstrada\\b|\\bstr\\b"), "str")
-            .replace(Regex("\\bsoseaua\\b|\\bsos\\b"), "sos")
-            .replace(Regex("\\bbulevardul\\b|\\bbulevard\\b|\\bbd\\b"), "bd")
-            .replace(Regex("\\s+"), " ")
             .trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { token ->
+                when (token) {
+                    "strada", "str" -> "str"
+                    "soseaua", "sos" -> "sos"
+                    "bulevardul", "bulevard", "bd" -> "bd"
+                    else -> token
+                }
+            }
 
     companion object {
         const val DEFAULT_CLEAR_AFTER_MISSES = 3

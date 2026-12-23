@@ -120,92 +120,218 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val eventPackage = event.packageName?.toString().orEmpty()
-        val eventPlatform = platformForPackage(eventPackage)
-        if (eventPlatform == null) return
+        val eventPlatform = platformForPackage(eventPackage) ?: return
 
-        // Prefer the root belonging to this event's window. rootInActiveWindow can point
-        // at a system overlay or another split-screen pane while Uber is still generating events.
-        val eventWindowRoot = windows.firstOrNull { it.id == event.windowId }?.root
-        val activeRoot = if (eventWindowRoot?.packageName?.toString() == eventPackage) {
-            eventWindowRoot
-        } else {
-            eventWindowRoot?.recycle()
-            rootInActiveWindow
-        }
-        val eventSource = event.source
-        val matchingDriverWindow = activeRoot?.packageName?.toString() == eventPackage ||
-            eventSource?.packageName?.toString() == eventPackage
-
+        // Read both the event's source node and the active driver window. Do not require
+        // rootInActiveWindow to match: overlays, split-screen and dialogs can change focus.
+        val eventSource = try { event.source } catch (_: Exception) { null }
         val eventText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
-            if (eventSource != null) {
-                collectText(eventSource, this)
-                eventSource.recycle()
+            if (eventSource?.packageName?.toString() == eventPackage) {
+                try { collectText(eventSource, this) } catch (error: Exception) {
+                    Log.d(TAG, "Could not read event source tree", error)
+                }
             }
         }
-        val windowText = StringBuilder()
-        if (matchingDriverWindow) collectText(activeRoot, windowText)
-        activeRoot?.recycle()
+        try { eventSource?.recycle() } catch (_: Exception) { }
 
-        val combinedText = "$eventText\n$windowText"
+        val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
+        val windowText = StringBuilder()
+        if (activeRoot?.packageName?.toString() == eventPackage) {
+            try { collectText(activeRoot, windowText) } catch (error: Exception) {
+                Log.d(TAG, "Could not read active driver window", error)
+            }
+        }
+        try { activeRoot?.recycle() } catch (_: Exception) { }
+
+        val combinedText = "$eventText\n$windowText".trim()
         updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
 
-        val eventOffer = parseOffer(eventPlatform, combinedText)
-        if (eventOffer != null && eventOffer.pickupKm != null && eventOffer.tripKm != null) {
-            handleOffer(eventPlatform, eventOffer, combinedText)
-            return
+        // Accessibility text is the fast path. Keep partial offers too; Uber and Bolt can
+        // publish price, pickup and trip distance in separate view updates.
+        parseOffer(eventPlatform, combinedText)?.let {
+            queueOffer(eventPlatform, it, combinedText)
         }
 
-        // Capture at a higher cadence on offer-card content changes. If accessibility text
-        // contains only the fare, wait for OCR before falling back to that partial offer.
-        if (matchingDriverWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Screenshot OCR is independent of root-window matching. On Android 14+ capture
+        // the actual driver window so our own floating card cannot contaminate the OCR.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            captureOfferScreenshot(eventPlatform, event.windowId, combinedText)
+        }
+    }
+
+    private data class PendingOfferAssembly(
+        var offer: RideOffer,
+        var rawText: String,
+        val startedAt: Long,
+        var flush: Runnable? = null
+    )
+
+    private val pendingOfferAssemblies = mutableMapOf<String, PendingOfferAssembly>()
+
+    private fun queueOffer(platform: String, offer: RideOffer, rawText: String) {
+        mainHandler.post {
             val now = SystemClock.elapsedRealtime()
-            if (now - lastScreenshotAt >= SCREENSHOT_INTERVAL_MS) {
-                lastScreenshotAt = now
-                takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
-                    override fun onSuccess(screenshot: ScreenshotResult) {
-                        val hardware = screenshot.hardwareBuffer
-                        val wrapped = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
-                        val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+            val current = pendingOfferAssemblies[platform]
+            if (current != null &&
+                now - current.startedAt <= OFFER_ASSEMBLY_WINDOW_MS &&
+                kotlin.math.abs(current.offer.fareLei - offer.fareLei) < 0.02
+            ) {
+                current.offer = mergeOfferFragments(current.offer, offer)
+                if (rawText.isNotBlank() && !current.rawText.contains(rawText)) {
+                    current.rawText = (current.rawText + "\n" + rawText).takeLast(4000)
+                }
+                return@post
+            }
+
+            if (current != null) {
+                current.flush?.let(mainHandler::removeCallbacks)
+                pendingOfferAssemblies.remove(platform)
+                handleOffer(platform, current.offer, current.rawText)
+            }
+
+            val pending = PendingOfferAssembly(offer, rawText.take(4000), now)
+            val flush = Runnable {
+                if (pendingOfferAssemblies[platform] === pending) {
+                    pendingOfferAssemblies.remove(platform)
+                    handleOffer(platform, pending.offer, pending.rawText)
+                }
+            }
+            pending.flush = flush
+            pendingOfferAssemblies[platform] = pending
+            mainHandler.postDelayed(flush, OFFER_ASSEMBLY_SETTLE_MS)
+        }
+    }
+
+    private fun mergeOfferFragments(first: RideOffer, next: RideOffer): RideOffer =
+        first.copy(
+            fareLei = next.fareLei,
+            pickupKm = next.pickupKm ?: first.pickupKm,
+            tripKm = next.tripKm ?: first.tripKm,
+            durationMinutes = next.durationMinutes ?: first.durationMinutes,
+            destination = next.destination ?: first.destination,
+            isExclusive = first.isExclusive || next.isExclusive,
+            pickupAddress = next.pickupAddress ?: first.pickupAddress,
+            serviceType = if (next.serviceType != "STANDARD") next.serviceType else first.serviceType,
+            pickupDurationMinutes = next.pickupDurationMinutes ?: first.pickupDurationMinutes
+        )
+
+    @Volatile private var screenshotInFlight = false
+
+    private fun captureOfferScreenshot(platform: String, windowId: Int, fallbackText: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (screenshotInFlight || now - lastScreenshotAt < SCREENSHOT_INTERVAL_MS) return
+        screenshotInFlight = true
+        lastScreenshotAt = now
+
+        val callback = object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                screenshotInFlight = false
+                val hardware = screenshot.hardwareBuffer
+                val wrapped = try { Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace) }
+                    catch (error: Exception) {
                         hardware.close()
-                        wrapped?.recycle()
-                        if (bitmap == null) {
-                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                        Log.e(TAG, "$platform screenshot bitmap conversion failed", error)
+                        return
+                    }
+                val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                hardware.close()
+                wrapped?.recycle()
+                if (bitmap == null) {
+                    Log.w(TAG, "$platform screenshot returned an empty bitmap")
+                    return
+                }
+                try {
+                    ocr.read(bitmap, { recognized ->
+                        try {
+                            updateRidePhaseFromText(platform, recognized)
+                            val recognizedOffer = parseOffer(platform, recognized)
+                            if (recognizedOffer != null) {
+                                queueOffer(platform, recognizedOffer, recognized)
+                            } else {
+                                Log.d(TAG, "$platform OCR found no offer; chars=${recognized.length}")
+                            }
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }, { error ->
+                        bitmap.recycle()
+                        Log.e(TAG, "$platform screenshot OCR failed", error)
+                    })
+                } catch (error: Exception) {
+                    bitmap.recycle()
+                    Log.e(TAG, "$platform could not start OCR", error)
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                screenshotInFlight = false
+                Log.w(TAG, "$platform screenshot failed: $errorCode")
+                // Some windows cannot be captured individually. A display screenshot is a
+                // fallback on Android 11–13 and for transient invalid-window errors.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    captureDisplayFallback(platform)
+                }
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= 34 && windowId >= 0) {
+                takeScreenshotOfWindow(windowId, worker, callback)
+            } else {
+                takeScreenshot(Display.DEFAULT_DISPLAY, worker, callback)
+            }
+        } catch (error: Exception) {
+            screenshotInFlight = false
+            Log.w(TAG, "$platform window screenshot request failed; trying display capture", error)
+            captureDisplayFallback(platform)
+        }
+    }
+
+    private fun captureDisplayFallback(platform: String) {
+        if (screenshotInFlight) return
+        screenshotInFlight = true
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    screenshotInFlight = false
+                    val hardware = screenshot.hardwareBuffer
+                    val wrapped = try { Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace) }
+                        catch (error: Exception) {
+                            hardware.close()
+                            Log.e(TAG, "$platform display screenshot conversion failed", error)
                             return
                         }
+                    val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                    hardware.close()
+                    wrapped?.recycle()
+                    if (bitmap == null) return
+                    try {
                         ocr.read(bitmap, { recognized ->
-                            bitmap.recycle()
-                            updateRidePhaseFromText(eventPlatform, recognized)
-                            val ocrOffer = parseOffer(eventPlatform, recognized)
-                            val selected = when {
-                                ocrOffer == null -> eventOffer
-                                eventOffer == null -> ocrOffer
-                                offerCompleteness(ocrOffer) >= offerCompleteness(eventOffer) -> ocrOffer
-                                else -> eventOffer
-                            }
-                            if (selected != null) {
-                                handleOffer(eventPlatform, selected, if (ocrOffer != null) recognized else combinedText)
-                            } else {
-                                Log.d(TAG, "$eventPlatform OCR found no offer: ${recognized.take(240)}")
-                            }
+                            try {
+                                val offer = parseOffer(platform, recognized)
+                                if (offer != null) queueOffer(platform, offer, recognized)
+                            } finally { bitmap.recycle() }
                         }, { error ->
                             bitmap.recycle()
-                            Log.e(TAG, "$eventPlatform screenshot OCR failed", error)
-                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                            Log.e(TAG, "$platform fallback OCR failed", error)
                         })
+                    } catch (error: Exception) {
+                        bitmap.recycle()
+                        Log.e(TAG, "$platform fallback OCR could not start", error)
                     }
-                    override fun onFailure(errorCode: Int) {
-                        Log.w(TAG, "$eventPlatform screenshot failed: $errorCode")
-                        eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
-                    }
-                })
-            } else {
-                eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
-            }
-        } else {
-            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    screenshotInFlight = false
+                    Log.w(TAG, "$platform display screenshot failed: $errorCode")
+                }
+            })
+        } catch (error: Exception) {
+            screenshotInFlight = false
+            Log.e(TAG, "$platform display screenshot request failed", error)
         }
     }
 
@@ -541,6 +667,8 @@ class BoltAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
+        pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+        pendingOfferAssemblies.clear()
         if (::ocr.isInitialized) ocr.close()
         try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
         try { unregisterReceiver(appPairReceiver) } catch (_: Exception) { }
@@ -559,7 +687,9 @@ class BoltAccessibilityService : AccessibilityService() {
         const val ACTION_START_APP_PAIR = "ro.boltprofit.assistant.action.START_APP_PAIR"
         const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 400L
+        private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
+        private const val OFFER_ASSEMBLY_SETTLE_MS = 450L
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L
         private const val MAX_RECENT_FINGERPRINTS = 100

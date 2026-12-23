@@ -110,14 +110,14 @@ object OfferOverlay {
             card.addView(fare)
 
             val perKm = TextView(appContext).apply {
-                text = String.format(Locale("ro", "RO"), "%.2f lei/km • %s", analysis.netLeiPerKm, verdict)
+                text = if (analysis.verdict == ro.boltprofit.assistant.core.Verdict.INCOMPLETE) "— lei/km • DATE / COSTURI INCOMPLETE" else String.format(Locale("ro", "RO"), "%.2f lei/km • %s", analysis.netLeiPerKm, verdict)
                 setTextColor(accent)
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
             }
             card.addView(perKm)
 
-            if (offer.totalDurationMinutes > 0) {
+            if (offer.totalDurationMinutes > 0 && analysis.verdict != ro.boltprofit.assistant.core.Verdict.INCOMPLETE) {
                 val hourly = TextView(appContext).apply {
                     text = String.format(Locale("ro", "RO"), "%.2f lei/oră net estimat", analysis.netLeiPerHour)
                     setTextColor(Color.WHITE)
@@ -153,7 +153,7 @@ object OfferOverlay {
 
             val net = TextView(appContext).apply {
                 text = if (analysis.verdict == ro.boltprofit.assistant.core.Verdict.INCOMPLETE)
-                    "Net estimat: indisponibil până la citirea tuturor distanțelor"
+                    if (offer.pickupKm != null && offer.tripKm != null) "Net estimat: verifică setările costurilor fixe" else "Net estimat: indisponibil până la citirea tuturor distanțelor"
                 else String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
                 setTextColor(accent)
                 textSize = 17f

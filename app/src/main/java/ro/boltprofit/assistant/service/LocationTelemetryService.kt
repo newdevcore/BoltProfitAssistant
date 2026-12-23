@@ -62,7 +62,7 @@ class LocationTelemetryService : Service() {
             .setContentText("Monitorizare GPS activă • KM plătiți și în gol")
             .setOngoing(true).build())
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
-            .setMinUpdateDistanceMeters(15f).setMaxUpdateDelayMillis(10000L).build()
+            .setMinUpdateDistanceMeters(0f).setMaxUpdateDelayMillis(10000L).build()
         try { fused.requestLocationUpdates(request, callback, mainLooper) }
         catch (_: SecurityException) { stopSelf() }
         return START_STICKY

@@ -124,7 +124,18 @@ class RidePulseDashboardActivity : ComponentActivity() {
         RidePulseState.initialize(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                DashboardContent(this)
+                CleanRidePulseHome(
+                    snapshot = RidePulseState.snapshot.collectAsState().value,
+                    onStartShift = { RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP); requestLocation() },
+                    onStopShift = { finishShift() },
+                    onUber = { RidePulseIntents.launch(this, RidePulseIntents.UBER) },
+                    onBolt = { RidePulseIntents.launch(this, RidePulseIntents.BOLT) },
+                    onWaze = { RidePulseIntents.launch(this, RidePulseIntents.WAZE) },
+                    onTripRecorder = { armTripRecorderAfterConsent() },
+                    onPrivacy = { enablePrivacyMode() },
+                    onSettings = { openAccessibilitySettings() },
+                    onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") }
+                )
             }
         }
         handleWidgetAction(intent)

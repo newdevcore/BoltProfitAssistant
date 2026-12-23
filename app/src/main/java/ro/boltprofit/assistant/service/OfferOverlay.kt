@@ -173,7 +173,7 @@ object OfferOverlay {
                 card.addView(adviceTitle)
 
                 val adviceBody = TextView(appContext).apply {
-                    text = recommendation.explanation + "\\n" + recommendation.evidence
+                    text = recommendation.explanation + "\n" + recommendation.evidence
                     setTextColor(Color.rgb(190, 202, 195))
                     textSize = 12f
                     setLineSpacing(dp(appContext, 2).toFloat(), 1f)

@@ -20,7 +20,21 @@ object BoltOfferParser {
 
     fun parse(text: String): RideOffer? {
         val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\r', '\n')
-        val fareMatch = money.find(normalized) ?: return null
+        // Bolt can show a separate Priority/bonus amount (for example
+        // "+2,92 lei inclus") before the actual ride fare. Select the fare
+        // associated with the NET/taxes-included label, not the first currency
+        // amount encountered in the accessibility/OCR text.
+        val fareMatch = money.findAll(normalized).maxByOrNull { match ->
+            val before = normalized.substring((match.range.first - 24).coerceAtLeast(0), match.range.first).lowercase(Locale.ROOT)
+            val after = normalized.substring(match.range.last + 1, (match.range.last + 65).coerceAtMost(normalized.length)).lowercase(Locale.ROOT)
+            var score = 0
+            if (Regex("\\bnet\\b").containsMatchIn(after)) score += 8
+            if (Regex("taxe\\s+incluse|net,?\\s*taxe").containsMatchIn(after)) score += 6
+            if (before.trimEnd().endsWith("+")) score -= 12
+            if (Regex("\\binclus(?:a|e)?\\b").containsMatchIn(after)) score -= 8
+            if (Regex("\\bprioritate\\b|\\bpriority\\b").containsMatchIn(before)) score -= 5
+            score
+        } ?: return null
         val rawFare = fareMatch.groupValues[1].ifBlank { fareMatch.groupValues[2] }
         val fare = parseNumber(rawFare) ?: return null
         if (!fare.isFinite() || fare <= 0.0 || fare > 10000.0) return null

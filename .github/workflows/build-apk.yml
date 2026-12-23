@@ -24,7 +24,18 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Run unit tests and build standalone APK
-        run: gradle --no-daemon clean testDebugUnitTest assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            echo "Build attempt ${attempt}/3"
+            if gradle --no-daemon clean testDebugUnitTest assembleDebug; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "Gradle build failed; retrying after dependency/network backoff..."
+              sleep 20
+            fi
+          done
+          exit 1
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

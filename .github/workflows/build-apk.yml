@@ -1,3 +1,4 @@
+# RidePulse standalone build workflow
 name: Build RidePulse Android app
 # Trigger build for latest RidePulse changes
 on:

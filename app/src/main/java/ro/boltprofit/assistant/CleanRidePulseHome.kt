@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ro.boltprofit.assistant.state.RidePulsePhase
 import ro.boltprofit.assistant.state.RidePulseSnapshot
+import ro.boltprofit.assistant.radar.HotspotInsight
+import ro.boltprofit.assistant.radar.HotspotEngine
 
 private val Canvas = Color(0xFF101513)
 private val Panel = Color(0xFF1B211F)
@@ -47,7 +49,8 @@ fun CleanRidePulseHome(
     onTripRecorder: () -> Unit,
     onPrivacy: () -> Unit,
     onSettings: () -> Unit,
-    onHistory: () -> Unit
+    onHistory: () -> Unit,
+    hotspotInsights: List<HotspotInsight> = emptyList()
 ) {
     var page by remember { mutableIntStateOf(0) }
     var showActions by remember { mutableStateOf(false) }
@@ -154,6 +157,24 @@ fun CleanRidePulseHome(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MetricSurface("Km plătiți", km(snapshot.paidKmToday), Modifier.weight(1f))
                         MetricSurface("Km în gol", km(snapshot.deadheadKmToday), Modifier.weight(1f))
+                    }
+                    Text("Zone cu randament observat", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (hotspotInsights.isEmpty()) {
+                        Surface(color = Panel, shape = RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Învățăm din cursele tale", color = TextMain, fontWeight = FontWeight.SemiBold)
+                                Text("Zonele și intervalele vor apărea după ce există suficiente observații GPS în curse acceptate.", color = TextMuted, fontSize = 12.sp)
+                            }
+                        }
+                    } else {
+                        hotspotInsights.take(3).forEach { insight ->
+                            Surface(color = Panel, shape = RoundedCornerShape(16.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(HotspotEngine.label(insight), color = TextMain, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("Randament observat pe traseele tale. Nu este o estimare a cererii live.", color = TextMuted, fontSize = 11.sp)
+                                }
+                            }
+                        }
                     }
                     OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Filled.BarChart, null)

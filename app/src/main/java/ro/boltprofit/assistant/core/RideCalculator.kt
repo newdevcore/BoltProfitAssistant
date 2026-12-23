@@ -8,8 +8,13 @@ data class RideOffer(
     val destination: String? = null,
     val isExclusive: Boolean = false,
     val pickupAddress: String? = null,
-    val serviceType: String = "STANDARD"
-)
+    val serviceType: String = "STANDARD",
+    val pickupDurationMinutes: Int? = null
+) {
+    val totalDurationMinutes: Int
+        get() = if (pickupDurationMinutes != null && durationMinutes != null) pickupDurationMinutes + durationMinutes else 0
+}
+
 data class VehicleCosts(
     val consumptionLitersPer100Km: Double = 7.0,
     val fuelPriceLeiPerLiter: Double = 7.5,
@@ -24,7 +29,18 @@ data class VehicleCosts(
     val carRentMonthlyLei: Double = 0.0,
     val expectedWeeklyKm: Double = 0.0
 )
-data class RideAnalysis(val totalKm: Double, val fuelCostLei: Double, val commissionLei: Double, val otherCostsLei: Double, val netLei: Double, val netLeiPerKm: Double, val verdict: Verdict)
+
+data class RideAnalysis(
+    val totalKm: Double,
+    val fuelCostLei: Double,
+    val commissionLei: Double,
+    val otherCostsLei: Double,
+    val netLei: Double,
+    val netLeiPerKm: Double,
+    val verdict: Verdict,
+    val netLeiPerHour: Double = 0.0
+)
+
 enum class Verdict { EXCELLENT, ACCEPTABLE, REJECT, INCOMPLETE }
 
 object RideCalculator {
@@ -41,17 +57,17 @@ object RideCalculator {
             costs.employmentContractWeeklyLei.coerceAtLeast(0.0) +
             costs.carRentWeeklyLei.coerceAtLeast(0.0) +
             costs.carRentMonthlyLei.coerceAtLeast(0.0) / 4.345
-        // Fixed weekly/monthly expenses are allocated over the driver's configured weekly distance.
         val fixedPerKm = if (costs.expectedWeeklyKm > 0.0) weeklyFixed / costs.expectedWeeklyKm else 0.0
-        val fixedAllocated = total * fixedPerKm
-        val other = variableOther + fixedAllocated
+        val other = variableOther + total * fixedPerKm
         val net = offer.fareLei - fuel - commission - other
         val perKm = net / total
+        val duration = offer.totalDurationMinutes
+        val perHour = if (duration > 0) net * 60.0 / duration else 0.0
         val verdict = when {
             perKm >= costs.excellentLeiPerKm -> Verdict.EXCELLENT
             perKm >= costs.minimumLeiPerKm -> Verdict.ACCEPTABLE
             else -> Verdict.REJECT
         }
-        return RideAnalysis(total, fuel, commission, other, net, perKm, verdict)
+        return RideAnalysis(total, fuel, commission, other, net, perKm, verdict, perHour)
     }
 }

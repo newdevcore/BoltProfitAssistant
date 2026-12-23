@@ -1,6 +1,10 @@
 package ro.boltprofit.assistant.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Handler
@@ -10,10 +14,12 @@ import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
 import ro.boltprofit.assistant.core.RideCalculator
@@ -33,6 +39,57 @@ class BoltAccessibilityService : AccessibilityService() {
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
+    private var pendingFareLei: Double = 0.0
+    private var pendingNetLeiPerKm: Double = 0.0
+    private val appPairReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val secondaryPackage = intent?.getStringExtra(EXTRA_SECONDARY_PACKAGE) ?: return
+            mainHandler.postDelayed({
+                val splitActionAvailable = getSystemActions().any {
+                    it.id == AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+                }
+                if (!splitActionAvailable) {
+                    Toast.makeText(this@BoltAccessibilityService,
+                        "Pixel nu a expus comanda automată de split-screen. Deschide Recents, ține apăsată aplicația secundară și selectează Split screen.",
+                        Toast.LENGTH_LONG).show()
+                    return@postDelayed
+                }
+                if (!performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) {
+                    Toast.makeText(this@BoltAccessibilityService,
+                        "Android a refuzat split-screen. Selectează manual a doua aplicație din Recents.",
+                        Toast.LENGTH_LONG).show()
+                    return@postDelayed
+                }
+                // Recents is rendered asynchronously. Retry several times because Pixel
+                // Quickstep may expose the task cards only after the split dock animation.
+                attemptSelectSecondaryTask(secondaryPackage, 0)
+            }, 350L)
+        }
+    }
+
+    private fun attemptSelectSecondaryTask(packageName: String, attempt: Int) {
+        mainHandler.postDelayed({
+            if (selectTaskInRecents(packageName)) return@postDelayed
+            if (attempt == 0 || attempt == 2) {
+                performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
+            }
+            if (attempt < 4) {
+                attemptSelectSecondaryTask(packageName, attempt + 1)
+            } else {
+                Toast.makeText(this,
+                    "Nu am putut selecta automat a doua aplicație. În ecranul Recents, atinge ${appLabel(packageName)} pentru a completa split-screen.",
+                    Toast.LENGTH_LONG).show()
+            }
+        }, if (attempt == 0) 850L else 650L)
+    }
+
+    private fun appLabel(packageName: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
+    } catch (_: Exception) { packageName }
+
+    private val incidentScreenshotReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { captureIncidentScreenshot() }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var decisionTimeout: Runnable? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -42,40 +99,65 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         ocr = OcrEngine()
+        RidePulseState.initialize(this)
+        ContextCompat.registerReceiver(
+            this,
+            incidentScreenshotReceiver,
+            android.content.IntentFilter(ACTION_CAPTURE_INCIDENT_SCREENSHOT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            appPairReceiver,
+            IntentFilter(ACTION_START_APP_PAIR),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         Log.i(TAG, "Accessibility service connected; targets=$SUPPORTED_PACKAGES")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val eventPackage = event.packageName?.toString().orEmpty()
-        // Critical safety gate: never OCR our own app, the launcher, notifications,
-        // or arbitrary foreground screens. This previously re-read our overlay and
-        // generated a fresh offer from the overlay's own text.
         val eventPlatform = platformForPackage(eventPackage)
         if (eventPlatform == null) return
 
-        // Accessibility event text can still contain the offer even when Android
-        // temporarily returns a null root or a different active window (for example
-        // while a system overlay/window transition is in progress). Do not discard it.
-        val activeRoot = rootInActiveWindow
-        val activePackage = activeRoot?.packageName?.toString().orEmpty()
-        val matchingDriverWindow = activePackage == eventPackage
+        // Prefer the root belonging to this event's window. rootInActiveWindow can point
+        // at a system overlay or another split-screen pane while Uber is still generating events.
+        val eventWindowRoot = windows.firstOrNull { it.id == event.windowId }?.root
+        val activeRoot = if (eventWindowRoot?.packageName?.toString() == eventPackage) {
+            eventWindowRoot
+        } else {
+            eventWindowRoot?.recycle()
+            rootInActiveWindow
+        }
+        val eventSource = event.source
+        val matchingDriverWindow = activeRoot?.packageName?.toString() == eventPackage ||
+            eventSource?.packageName?.toString() == eventPackage
+
         val eventText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
+            if (eventSource != null) {
+                collectText(eventSource, this)
+                eventSource.recycle()
+            }
         }
         val windowText = StringBuilder()
         if (matchingDriverWindow) collectText(activeRoot, windowText)
         activeRoot?.recycle()
+
         val combinedText = "$eventText\n$windowText"
+        updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
-        parseOffer(eventPlatform, combinedText)?.let {
-            handleOffer(eventPlatform, it, combinedText)
+
+        val eventOffer = parseOffer(eventPlatform, combinedText)
+        if (eventOffer != null && eventOffer.pickupKm != null && eventOffer.tripKm != null) {
+            handleOffer(eventPlatform, eventOffer, combinedText)
             return
         }
 
-        // OCR is permitted only when the foreground window is the same driver app.
-        // Event text parsing above remains available even when the root is unavailable.
+        // Capture at a higher cadence on offer-card content changes. If accessibility text
+        // contains only the fare, wait for OCR before falling back to that partial offer.
         if (matchingDriverWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastScreenshotAt >= SCREENSHOT_INTERVAL_MS) {
@@ -87,24 +169,109 @@ class BoltAccessibilityService : AccessibilityService() {
                         val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
                         hardware.close()
                         wrapped?.recycle()
-                        if (bitmap == null) return
+                        if (bitmap == null) {
+                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                            return
+                        }
                         ocr.read(bitmap, { recognized ->
                             bitmap.recycle()
-                            val parsed = parseOffer(eventPlatform, recognized)
-                            if (parsed != null) handleOffer(eventPlatform, parsed, recognized)
-                            else Log.d(TAG, "$eventPlatform OCR found no complete offer: ${recognized.take(240)}")
+                            updateRidePhaseFromText(eventPlatform, recognized)
+                            val ocrOffer = parseOffer(eventPlatform, recognized)
+                            val selected = when {
+                                ocrOffer == null -> eventOffer
+                                eventOffer == null -> ocrOffer
+                                offerCompleteness(ocrOffer) >= offerCompleteness(eventOffer) -> ocrOffer
+                                else -> eventOffer
+                            }
+                            if (selected != null) {
+                                handleOffer(eventPlatform, selected, if (ocrOffer != null) recognized else combinedText)
+                            } else {
+                                Log.d(TAG, "$eventPlatform OCR found no offer: ${recognized.take(240)}")
+                            }
                         }, { error ->
                             bitmap.recycle()
                             Log.e(TAG, "$eventPlatform screenshot OCR failed", error)
+                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
                         })
                     }
                     override fun onFailure(errorCode: Int) {
                         Log.w(TAG, "$eventPlatform screenshot failed: $errorCode")
+                        eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
                     }
                 })
+            } else {
+                eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
             }
+        } else {
+            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
         }
     }
+
+    private fun offerCompleteness(offer: RideOffer): Int =
+        (if (offer.pickupKm != null) 2 else 0) +
+            (if (offer.tripKm != null) 2 else 0) +
+            (if (offer.pickupDurationMinutes != null) 1 else 0) +
+            (if (offer.durationMinutes != null) 1 else 0) +
+            (if (offer.pickupAddress != null) 1 else 0) +
+            (if (offer.destination != null) 1 else 0)
+
+    private fun selectTaskInRecents(packageName: String): Boolean {
+        val label = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0))
+                .toString().trim().lowercase(Locale.ROOT)
+        } catch (_: Exception) {
+            packageName.substringAfterLast('.').lowercase(Locale.ROOT)
+        }
+        val brandTerms = when (packageName) {
+            UBER_PACKAGE -> setOf("uber", "uber driver")
+            BOLT_PACKAGE -> setOf("bolt", "bolt driver")
+            "com.waze" -> setOf("waze")
+            else -> emptySet()
+        }
+        val candidates = (brandTerms + label).filter { it.length >= 3 }
+
+        for (window in windows) {
+            val root = try { window.root } catch (_: Exception) { null } ?: continue
+            val rootPackage = root.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            // Avoid matching the primary app's own screen. Recents is rendered by the
+            // launcher/Quickstep or System UI window on Pixel devices.
+            val isTaskSwitcher = rootPackage.contains("launcher") ||
+                rootPackage.contains("quickstep") || rootPackage.contains("systemui")
+            val clicked = if (isTaskSwitcher) {
+                try { clickTaskNode(root, candidates) } catch (_: Exception) { false }
+            } else false
+            root.recycle()
+            if (clicked) {
+                Toast.makeText(this, "Aplicațiile au fost trimise către split-screen.", Toast.LENGTH_SHORT).show()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun clickTaskNode(node: AccessibilityNodeInfo, candidates: List<String>): Boolean {
+        val visibleText = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .joinToString(" ").lowercase(Locale.ROOT)
+        if (candidates.any { visibleText.contains(it) }) {
+            var current: AccessibilityNodeInfo? = node
+            var depth = 0
+            while (current != null && depth < 6) {
+                if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                val parent = current.parent
+                if (current !== node) current.recycle()
+                current = parent
+                depth++
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val clicked = clickTaskNode(child, candidates)
+            child.recycle()
+            if (clicked) return true
+        }
+        return false
+    }
+
     private fun platformForPackage(packageName: String): String? = when (packageName) {
         UBER_PACKAGE -> PLATFORM_UBER
         BOLT_PACKAGE -> PLATFORM_BOLT
@@ -194,6 +361,8 @@ class BoltAccessibilityService : AccessibilityService() {
             excellentLeiPerKm = prefs.getString("excellent", "3.0")?.toDoubleOrNull() ?: 3.0
         )
         val analysis = RideCalculator.calculate(offer, costs)
+        pendingFareLei = offer.fareLei
+        pendingNetLeiPerKm = analysis.netLeiPerKm
         OfferOverlay.show(this, offer, rawText, costs, platform)
 
         scope.launch {
@@ -238,18 +407,21 @@ class BoltAccessibilityService : AccessibilityService() {
         val clicked = eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         val rejected = clicked && listOf("refuz", "reject", "decline", "nu accept", "dismiss").any(event::contains)
         val accepted = clicked && listOf("acceptă", "accepta", "accept", "confirmă", "confirma").any(event::contains)
-        val acceptedScreen = listOf(
+        val tripStartedScreen = listOf(
             "cursă în desfășurare", "cursa in desfasurare",
+            "pasager la bord", "start trip", "trip started"
+        ).any(screen::contains)
+        val acceptedScreen = tripStartedScreen || listOf(
             "în drum spre pasager", "in drum spre pasager",
-            "mergi la pasager", "start trip", "trip started",
-            "navighează către pasager", "navigate to pickup"
+            "mergi la pasager", "navighează către pasager", "navigate to pickup"
         ).any(screen::contains)
         val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
             rejected -> updateDecision(id, "REFUZATĂ")
             accepted || acceptedScreen -> {
+                RidePulseState.tripAccepted(platform, pendingNetLeiPerKm)
+                if (tripStartedScreen) RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
                 updateDecision(id, "ACCEPTATĂ")
-                RidePulseState.tripAccepted(platform)
             }
             expired -> updateDecision(id, "NEACCEPTATĂ")
         }
@@ -274,8 +446,13 @@ class BoltAccessibilityService : AccessibilityService() {
     private fun updateDecision(id: Long, status: String) {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
+        if (status == "ACCEPTATĂ" && pendingFareLei > 0.0) {
+            RidePulseState.addEarnings(pendingFareLei)
+        }
         pendingOfferId = null
         pendingPlatform = null
+        pendingFareLei = 0.0
+        pendingNetLeiPerKm = 0.0
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -283,6 +460,69 @@ class BoltAccessibilityService : AccessibilityService() {
                 Log.e(TAG, "Could not update offer decision", e)
             }
         }
+    }
+
+    private fun updateRidePhaseFromText(platform: String, rawText: String) {
+        val text = rawText.lowercase(Locale.ROOT)
+            .replace("ă", "a").replace("â", "a").replace("î", "i")
+            .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
+            .replace("’", "'")
+
+        // Explicit call-to-action labels reveal the current connection state:
+        // "Go offline" means the driver is online; "Go online" means offline.
+        val offlineActionVisible = listOf(
+            "go online", "become online", "conecteaza-te", "conecteaza te",
+            "devino online", "esti offline", "you're offline", "you are offline",
+            "offline mode", "start driving", "incepe sa conduci"
+        ).any(text::contains)
+        val onlineActionVisible = listOf(
+            "go offline", "become unavailable", "devino indisponibil",
+            "esti online", "you're online", "you are online",
+            "stop accepting", "nu mai accepta curse", "deconecteaza-te"
+        ).any(text::contains)
+
+        when {
+            listOf("cursa in desfasurare", "trip in progress", "trip started", "pasager la bord", "incepe cursa", "start trip").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
+            listOf("cursa finalizata", "trip completed", "ride completed", "pasagerul a coborat", "finish trip").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP, platform)
+            listOf("in drum spre pasager", "navigate to pickup", "en route to pickup", "mergi la pasager").any(text::contains) ->
+                RidePulseState.setPhase(RidePulsePhase.PICKUP_EN_ROUTE, platform)
+            offlineActionVisible && !onlineActionVisible ->
+                RidePulseState.setPlatformOffline(platform)
+            onlineActionVisible && !offlineActionVisible ->
+                RidePulseState.setPlatformOnline(platform)
+        }
+    }
+
+    private fun captureIncidentScreenshot() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            Log.w(TAG, "Incident screenshots require Android 11 or newer")
+            return
+        }
+        takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                val hardware = screenshot.hardwareBuffer
+                val wrapped = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                hardware.close()
+                wrapped?.recycle()
+                if (bitmap == null) return
+                try {
+                    val dir = ro.boltprofit.assistant.incident.IncidentVaultManager.createIncidentDirectory(this@BoltAccessibilityService)
+                    val file = java.io.File(dir, "incident-screen.jpg")
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                    Log.i(TAG, "Incident screenshot saved: ${file.name}")
+                } catch (error: Exception) {
+                    Log.e(TAG, "Could not save incident screenshot", error)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            override fun onFailure(errorCode: Int) {
+                Log.w(TAG, "Incident screenshot failed: $errorCode")
+            }
+        })
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
@@ -297,6 +537,8 @@ class BoltAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         if (::ocr.isInitialized) ocr.close()
+        try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(appPairReceiver) } catch (_: Exception) { }
         worker.shutdown()
         super.onDestroy()
     }
@@ -308,8 +550,11 @@ class BoltAccessibilityService : AccessibilityService() {
         const val PLATFORM_UBER = "UBER"
         val SUPPORTED_PACKAGES = setOf(BOLT_PACKAGE, UBER_PACKAGE)
         const val PREFS = "bolt_profit_settings"
+        const val ACTION_CAPTURE_INCIDENT_SCREENSHOT = "ro.boltprofit.assistant.action.CAPTURE_INCIDENT_SCREENSHOT"
+        const val ACTION_START_APP_PAIR = "ro.boltprofit.assistant.action.START_APP_PAIR"
+        const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val SCREENSHOT_INTERVAL_MS = 400L
         private const val DUPLICATE_WINDOW_MS = 12000L
         private const val DUPLICATE_CACHE_TTL_MS = 30000L
         private const val MAX_RECENT_FINGERPRINTS = 100

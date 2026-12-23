@@ -20,6 +20,9 @@ interface RideDao {
     @Query("SELECT * FROM rides WHERE decisionStatus = 'ACCEPTATĂ' ORDER BY createdAt DESC LIMIT 1")
     suspend fun latestAcceptedRide(): RideRecord?
 
+
+    @Query("SELECT * FROM trip_recorder_sessions WHERE rideRecordId = :rideId LIMIT 1")
+    suspend fun getTripSessionForRide(rideId: Long): TripRecorderSessionEntity?
     @Query("SELECT * FROM trip_recorder_sessions WHERE id = :id LIMIT 1")
     suspend fun getTripSession(id: Long): TripRecorderSessionEntity?
 

@@ -30,6 +30,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Print Android signing fingerprints
+        run: gradle --no-daemon signingReport
       - name: Run unit tests and build standalone APK
         run: |
           for attempt in 1 2 3; do

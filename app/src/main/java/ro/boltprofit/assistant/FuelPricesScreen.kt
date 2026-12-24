@@ -111,7 +111,7 @@ fun FuelPricesScreen() {
                 HorizontalDivider()
                 Text("Raportează preț – ${selectedStation!!.name}", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(price, { price = it }, label = { Text(if (selectedFuel == FuelType.ELECTRIC) "Preț lei/kWh" else "Preț lei/litru") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                Button(enabled = price.toDoubleOrNull() in 0.01..20.0, onClick = {
+                Button(enabled = price.replace(',', '.').toDoubleOrNull()?.let { it in 0.01..20.0 } == true, onClick = {
                     busy = true
                     scope.launch {
                         try {
@@ -142,7 +142,7 @@ fun FuelPricesScreen() {
                 }
             },
             confirmButton = {
-                Button(enabled = stationName.isNotBlank() && stationAddress.isNotBlank() && stationLat.toDoubleOrNull() in -90.0..90.0 && stationLon.toDoubleOrNull() in -180.0..180.0 && !busy, onClick = {
+                Button(enabled = stationName.isNotBlank() && stationAddress.isNotBlank() && stationLat.toDoubleOrNull()?.let { it in -90.0..90.0 } == true && stationLon.toDoubleOrNull()?.let { it in -180.0..180.0 } == true && !busy, onClick = {
                     busy = true
                     scope.launch {
                         try {

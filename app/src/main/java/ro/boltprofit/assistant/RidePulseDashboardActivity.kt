@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Navigation
@@ -436,7 +437,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         Triple("Acasă", androidx.compose.material.icons.Icons.Filled.Home, 0),
                         Triple("Aplicații", androidx.compose.material.icons.Icons.Filled.Apps, 1),
                         Triple("Activitate", androidx.compose.material.icons.Icons.Filled.ShowChart, 2),
-                        Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3)
+                        Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3),
+                        Triple("Carburant", androidx.compose.material.icons.Icons.Filled.LocalGasStation, 4)
                     )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
@@ -668,6 +670,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             hotspots.take(5).forEach { InfoCard(HotspotEngine.label(it), "Zonă identificată din observațiile GPS.") }
                             RideInsights.recommendations(rides).take(4).forEach { InfoCard(it.title, "${it.message}\n${it.evidence}") }
                         }
+                        4 -> FuelPricesScreen()
                         else -> {
                             PageIntro("Setări și instrumente", "Configurează monitorizarea și funcțiile auxiliare.")
                             SettingsAction("Controlul turei", "Disponibil, preluare, cursă și încheiere", androidx.compose.material.icons.Icons.Filled.Tune) {

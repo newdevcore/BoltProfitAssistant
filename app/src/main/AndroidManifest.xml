@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -11,32 +11,27 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <uses-permission android:name="android.permission.SET_WALLPAPER" />
-    <application android:allowBackup="false" android:label="RidePulse Launcher" android:theme="@style/Theme.BoltProfit" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+    <application android:allowBackup="false" android:icon="@drawable/ic_ridepulse_launcher" android:roundIcon="@drawable/ic_ridepulse_launcher" android:label="@string/app_name" android:theme="@style/Theme.BoltProfit" android:supportsRtl="true">
+        <activity android:name=".RidePulseDashboardActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-                <category android:name="android.intent.category.HOME"/>
-                <category android:name="android.intent.category.DEFAULT"/>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <service android:name=".service.BoltAccessibilityService"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/bolt_accessibility_config"/>
+        <service android:name=".service.BoltAccessibilityService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/bolt_accessibility_config" />
         </service>
-        <service android:name=".service.LocationTelemetryService"
-            android:exported="false" android:foregroundServiceType="location" />
-        <service android:name=".service.IncidentAudioService"
-            android:exported="false" android:foregroundServiceType="microphone" />
-        <service android:name=".service.TripRecorderService"
-            android:exported="false" android:foregroundServiceType="location|microphone" />
-        <service android:name=".privacy.PrivacyNotificationListener"
-            android:label="RidePulse Privacy Guard"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-            android:exported="true">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        <service android:name=".service.LocationTelemetryService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".service.IncidentAudioService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".service.IncidentVideoService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name=".service.TripRecorderService" android:exported="false" android:foregroundServiceType="location|microphone" />
+        <service android:name=".privacy.PrivacyNotificationListener" android:label="RidePulse Privacy Guard" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
+        <receiver android:name=".widget.RidePulseWidgetProvider" android:label="RidePulse" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/ridepulse_widget_info" />
+        </receiver>
     </application>
 </manifest>

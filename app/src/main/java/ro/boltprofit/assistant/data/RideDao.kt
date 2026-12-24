@@ -48,6 +48,38 @@ interface RideDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHotspotSample(sample: HotspotSampleEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHotspotWaitSample(sample: HotspotWaitSampleEntity): Long
+
+    @Query("SELECT * FROM hotspot_wait_samples WHERE timestamp >= (CAST(strftime('%s', 'now') AS INTEGER) * 1000 - 2419200000) ORDER BY timestamp DESC")
+    fun observeHotspotWaitSamples(): Flow<List<HotspotWaitSampleEntity>>
+
+    @Query(
+        "UPDATE rides SET pickupKm = :pickupKm, tripKm = :tripKm, totalKm = :totalKm, " +
+            "fuelCostLei = :fuelCostLei, commissionLei = :commissionLei, netLei = :netLei, " +
+            "netLeiPerKm = :netLeiPerKm, verdict = :verdict, " +
+            "pickupAddress = COALESCE(:pickupAddress, pickupAddress), " +
+            "destinationAddress = COALESCE(:destinationAddress, destinationAddress), " +
+            "serviceType = :serviceType, isExclusive = :isExclusive, rawOcrText = :rawOcrText " +
+            "WHERE id = :id AND decisionStatus = 'ÎN AȘTEPTARE'"
+    )
+    suspend fun updatePendingOffer(
+        id: Long,
+        pickupKm: Double?,
+        tripKm: Double?,
+        totalKm: Double,
+        fuelCostLei: Double,
+        commissionLei: Double,
+        netLei: Double,
+        netLeiPerKm: Double,
+        verdict: String,
+        pickupAddress: String?,
+        destinationAddress: String?,
+        serviceType: String,
+        isExclusive: Boolean,
+        rawOcrText: String?
+    ): Int
+
     @Query("UPDATE rides SET decisionStatus = :status WHERE id = :id")
     suspend fun updateDecisionStatus(id: Long, status: String)
 

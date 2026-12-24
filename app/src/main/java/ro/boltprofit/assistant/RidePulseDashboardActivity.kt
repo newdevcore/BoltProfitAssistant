@@ -2,6 +2,7 @@ package ro.boltprofit.assistant
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Navigation
@@ -124,7 +126,32 @@ class RidePulseDashboardActivity : ComponentActivity() {
         RidePulseState.initialize(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                DashboardContent(this)
+                var showCostSettings by remember { mutableStateOf(false) }
+                val hotspotSamples = AppDatabase.get(this@RidePulseDashboardActivity)
+                    .rideDao().observeHotspotSamples().collectAsState(initial = emptyList()).value
+                val hotspotInsights = remember(hotspotSamples) {
+                    HotspotEngine.compute(hotspotSamples.map {
+                        HotspotSample(it.latitude, it.longitude, it.timestamp, it.valueLeiPerKm)
+                    })
+                }
+                CleanRidePulseHome(
+                    snapshot = RidePulseState.snapshot.collectAsState().value,
+                    onStartShift = { startShiftWithPermissionChecks() },
+                    onStopShift = { finishShift() },
+                    onUber = { RidePulseIntents.launch(this, RidePulseIntents.UBER) },
+                    onBolt = { RidePulseIntents.launch(this, RidePulseIntents.BOLT) },
+                    onWaze = { RidePulseIntents.launch(this, RidePulseIntents.WAZE) },
+                    onTripRecorder = { armTripRecorderAfterConsent() },
+                    onPrivacy = { enablePrivacyMode() },
+                    onSettings = { showCostSettings = true },
+                    onOfferDetectionSettings = { openAccessibilitySettings() },
+                    onHistory = { toast("Istoricul detaliat este disponibil în următoarea secțiune de activitate.") },
+                    hotspotInsights = hotspotInsights,
+                    onHotspotNavigate = { lat, lon -> openHotspotOnMap(lat, lon) }
+                )
+                if (showCostSettings) {
+                    CostSettingsDialog(this@RidePulseDashboardActivity) { showCostSettings = false }
+                }
             }
         }
         handleWidgetAction(intent)
@@ -139,6 +166,15 @@ class RidePulseDashboardActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         RidePulseWidgetProvider.updateAll(this)
+    }
+
+    private fun openHotspotOnMap(latitude: Double, longitude: Double) {
+        val uri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude(RidePulse%20-%20randament%20observat)")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            toast("Nu există o aplicație de hărți disponibilă.")
+        }
     }
 
     private fun handleWidgetAction(intent: Intent?) {
@@ -285,6 +321,36 @@ class RidePulseDashboardActivity : ComponentActivity() {
             .addOnFailureListener { toast("Nu am putut citi ultima poziție GPS.") }
     }
 
+    private fun isOfferAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, BoltAccessibilityService::class.java)
+        return enabled.split(':').any { entry ->
+            ComponentName.unflattenFromString(entry) == expected
+        }
+    }
+
+    /** Do not start a shift silently when the two permissions required for offer HUD are missing. */
+    private fun startShiftWithPermissionChecks() {
+        if (!isOfferAccessibilityEnabled()) {
+            toast("Activează RidePulse în Accesibilitate pentru a detecta ofertele Uber și Bolt.")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            toast("Permite RidePulse să se afișeze peste alte aplicații pentru a vedea overlay-ul ofertelor.")
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
+            return
+        }
+        RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP)
+        requestLocation()
+        toast("RidePulse monitorizează ofertele Uber și Bolt.")
+    }
+
     private fun openAccessibilitySettings() =
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
@@ -371,7 +437,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         Triple("Acasă", androidx.compose.material.icons.Icons.Filled.Home, 0),
                         Triple("Aplicații", androidx.compose.material.icons.Icons.Filled.Apps, 1),
                         Triple("Activitate", androidx.compose.material.icons.Icons.Filled.ShowChart, 2),
-                        Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3)
+                        Triple("Setări", androidx.compose.material.icons.Icons.Filled.Tune, 3),
+                        Triple("Carburant", androidx.compose.material.icons.Icons.Filled.LocalGasStation, 4)
                     )
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
@@ -603,6 +670,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                             hotspots.take(5).forEach { InfoCard(HotspotEngine.label(it), "Zonă identificată din observațiile GPS.") }
                             RideInsights.recommendations(rides).take(4).forEach { InfoCard(it.title, "${it.message}\n${it.evidence}") }
                         }
+                        4 -> FuelPricesScreen()
                         else -> {
                             PageIntro("Setări și instrumente", "Configurează monitorizarea și funcțiile auxiliare.")
                             SettingsAction("Controlul turei", "Disponibil, preluare, cursă și încheiere", androidx.compose.material.icons.Icons.Filled.Tune) {

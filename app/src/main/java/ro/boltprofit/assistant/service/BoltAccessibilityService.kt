@@ -19,10 +19,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
+import ro.boltprofit.assistant.core.OfferSessionTracker
 import ro.boltprofit.assistant.core.RideCalculator
+import ro.boltprofit.assistant.core.RideOfferAdvisor
 import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.UberOfferParser
 import ro.boltprofit.assistant.core.VehicleCosts
@@ -34,13 +37,24 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class BoltAccessibilityService : AccessibilityService() {
-    // Cache normalized offer identities because accessibility and OCR can see the same card.
-    private val recentOfferFingerprints = LinkedHashMap<String, Long>()
+    // Each provider has an independent visual offer lifecycle. No fare-only time blacklist:
+    // a new ride with the same price is allowed after the previous card disappears.
+    private val boltOfferSessions = OfferSessionTracker()
+    private val uberOfferSessions = OfferSessionTracker()
+    private var overlayPlatform: String? = null
+
+    private fun offerSessions(platform: String): OfferSessionTracker =
+        if (platform == PLATFORM_UBER) uberOfferSessions else boltOfferSessions
+
     private var lastScreenshotAt = 0L
     private var pendingOfferId: Long? = null
     private var pendingPlatform: String? = null
+    private var pendingOfferSessionId: Long? = null
     private var pendingFareLei: Double = 0.0
     private var pendingNetLeiPerKm: Double = 0.0
+    private var pendingOffer: RideOffer? = null
+    private var pendingCosts: VehicleCosts? = null
+    private var pendingOfferAt: Long = 0L
     private val appPairReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val secondaryPackage = intent?.getStringExtra(EXTRA_SECONDARY_PACKAGE) ?: return
@@ -119,91 +133,320 @@ class BoltAccessibilityService : AccessibilityService() {
         if (event == null) return
         val eventPackage = event.packageName?.toString().orEmpty()
         val eventPlatform = platformForPackage(eventPackage)
-        if (eventPlatform == null) return
-
-        // Prefer the root belonging to this event's window. rootInActiveWindow can point
-        // at a system overlay or another split-screen pane while Uber is still generating events.
-        val eventWindowRoot = windows.firstOrNull { it.id == event.windowId }?.root
-        val activeRoot = if (eventWindowRoot?.packageName?.toString() == eventPackage) {
-            eventWindowRoot
-        } else {
-            eventWindowRoot?.recycle()
-            rootInActiveWindow
-        }
-        val eventSource = event.source
-        val matchingDriverWindow = activeRoot?.packageName?.toString() == eventPackage ||
-            eventSource?.packageName?.toString() == eventPackage
-
-        val eventText = buildString {
-            event.text?.forEach { append(it).append(' ') }
-            event.contentDescription?.toString()?.let { append(it).append(' ') }
-            if (eventSource != null) {
-                collectText(eventSource, this)
-                eventSource.recycle()
+        if (eventPlatform == null) {
+            // Uber/Bolt may display a real driver-owned offer window above another app.
+            // Keep OCR alive only while such a window is actually visible; do not infer
+            // that the driver app is gone merely because the foreground package changed.
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+                event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            ) {
+                val visibleDriverWindows = findVisibleDriverWindows()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && visibleDriverWindows.isNotEmpty()) {
+                    startDriverWindowPolling()
+                    Log.d(TAG, "Driver-owned overlay visible above $eventPackage; continuing OCR")
+                } else if (visibleDriverWindows.isEmpty()) {
+                    handleDriverWindowsGone()
+                }
             }
-        }
-        val windowText = StringBuilder()
-        if (matchingDriverWindow) collectText(activeRoot, windowText)
-        activeRoot?.recycle()
-
-        val combinedText = "$eventText\n$windowText"
-        updateRidePhaseFromText(eventPlatform, combinedText)
-        resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
-
-        val eventOffer = parseOffer(eventPlatform, combinedText)
-        if (eventOffer != null && eventOffer.pickupKm != null && eventOffer.tripKm != null) {
-            handleOffer(eventPlatform, eventOffer, combinedText)
             return
         }
 
-        // Capture at a higher cadence on offer-card content changes. If accessibility text
-        // contains only the fare, wait for OCR before falling back to that partial offer.
-        if (matchingDriverWindow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // Read the event node and the active driver window, but use only one hierarchy.
+        // Concatenating both commonly duplicated the same km labels and corrupted parsing.
+        val eventMetaText = buildString {
+            event.text?.forEach { append(it).append(' ') }
+            event.contentDescription?.toString()?.let { append(it).append(' ') }
+        }
+        val eventSource = try { event.source } catch (_: Exception) { null }
+        val sourceText = StringBuilder()
+        if (eventSource?.packageName?.toString() == eventPackage) {
+            try { collectText(eventSource, sourceText) } catch (error: Exception) {
+                Log.d(TAG, "Could not read event source tree", error)
+            }
+        }
+        try { eventSource?.recycle() } catch (_: Exception) { }
+
+        val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
+        val windowText = StringBuilder()
+        if (activeRoot?.packageName?.toString() == eventPackage) {
+            try { collectText(activeRoot, windowText) } catch (error: Exception) {
+                Log.d(TAG, "Could not read active driver window", error)
+            }
+        }
+        try { activeRoot?.recycle() } catch (_: Exception) { }
+
+        val combinedText = when {
+            windowText.isNotBlank() -> windowText.toString()
+            sourceText.isNotBlank() -> sourceText.toString()
+            else -> eventMetaText
+        }.take(MAX_ACCESSIBILITY_TEXT_CHARS)
+        val eventText = eventMetaText.ifBlank { combinedText }
+        updateRidePhaseFromText(eventPlatform, combinedText)
+        resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
+
+        // Accessibility text is the fast path. Keep partial offers too; Uber and Bolt can
+        // publish price, pickup and trip distance in separate view updates.
+        parseOffer(eventPlatform, combinedText)?.let {
+            queueOffer(eventPlatform, it, combinedText)
+        }
+
+        // Keep a low-rate OCR scan active while a supported driver window is visible.
+        // Some offer cards are rendered in custom views and emit no useful text-change event.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            captureOfferScreenshot(eventPlatform, event.windowId)
+            startDriverWindowPolling()
+        }
+    }
+
+    private data class PendingOfferAssembly(
+        var offer: RideOffer,
+        var rawText: String,
+        val startedAt: Long,
+        var flush: Runnable? = null
+    )
+
+    private val pendingOfferAssemblies = mutableMapOf<String, PendingOfferAssembly>()
+
+    private fun queueOffer(platform: String, offer: RideOffer, rawText: String) {
+        mainHandler.post {
             val now = SystemClock.elapsedRealtime()
-            if (now - lastScreenshotAt >= SCREENSHOT_INTERVAL_MS) {
-                lastScreenshotAt = now
-                takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
-                    override fun onSuccess(screenshot: ScreenshotResult) {
-                        val hardware = screenshot.hardwareBuffer
-                        val wrapped = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
-                        val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+            val current = pendingOfferAssemblies[platform]
+            if (current != null &&
+                now - current.startedAt <= OFFER_ASSEMBLY_WINDOW_MS &&
+                kotlin.math.abs(current.offer.fareLei - offer.fareLei) < 0.02
+            ) {
+                current.offer = mergeOfferFragments(current.offer, offer)
+                if (rawText.isNotBlank() && !current.rawText.contains(rawText)) {
+                    current.rawText = (current.rawText + "\n" + rawText).takeLast(4000)
+                }
+                return@post
+            }
+
+            if (current != null) {
+                current.flush?.let(mainHandler::removeCallbacks)
+                pendingOfferAssemblies.remove(platform)
+                handleOffer(platform, current.offer, current.rawText)
+            }
+
+            val pending = PendingOfferAssembly(offer, rawText.take(4000), now)
+            val flush = Runnable {
+                if (pendingOfferAssemblies[platform] === pending) {
+                    pendingOfferAssemblies.remove(platform)
+                    handleOffer(platform, pending.offer, pending.rawText)
+                }
+            }
+            pending.flush = flush
+            pendingOfferAssemblies[platform] = pending
+            mainHandler.postDelayed(flush, OFFER_ASSEMBLY_SETTLE_MS)
+        }
+    }
+
+    private fun mergeOfferFragments(first: RideOffer, next: RideOffer): RideOffer =
+        first.copy(
+            fareLei = next.fareLei,
+            pickupKm = next.pickupKm ?: first.pickupKm,
+            tripKm = next.tripKm ?: first.tripKm,
+            durationMinutes = next.durationMinutes ?: first.durationMinutes,
+            destination = next.destination ?: first.destination,
+            isExclusive = first.isExclusive || next.isExclusive,
+            pickupAddress = next.pickupAddress ?: first.pickupAddress,
+            serviceType = if (next.serviceType != "STANDARD") next.serviceType else first.serviceType,
+            pickupDurationMinutes = next.pickupDurationMinutes ?: first.pickupDurationMinutes
+        )
+
+    @Volatile private var screenshotInFlight = false
+
+    private fun captureOfferScreenshot(platform: String, windowId: Int) {
+        val now = SystemClock.elapsedRealtime()
+        if (screenshotInFlight || now - lastScreenshotAt < SCREENSHOT_INTERVAL_MS) return
+        screenshotInFlight = true
+        lastScreenshotAt = now
+
+        val callback = object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                screenshotInFlight = false
+                val hardware = screenshot.hardwareBuffer
+                val wrapped = try { Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace) }
+                    catch (error: Exception) {
                         hardware.close()
-                        wrapped?.recycle()
-                        if (bitmap == null) {
-                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                        Log.e(TAG, "$platform screenshot bitmap conversion failed", error)
+                        return
+                    }
+                val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                hardware.close()
+                wrapped?.recycle()
+                if (bitmap == null) {
+                    Log.w(TAG, "$platform screenshot returned an empty bitmap")
+                    return
+                }
+                try {
+                    ocr.read(bitmap, { recognized ->
+                        try {
+                            updateRidePhaseFromText(platform, recognized)
+                            val recognizedOffer = parseOffer(platform, recognized)
+                            if (recognizedOffer != null) {
+                                queueOffer(platform, recognizedOffer, recognized)
+                            } else {
+                                recordNoOfferObservation(platform, recognized)
+                                Log.d(TAG, "$platform OCR found no offer; chars=${recognized.length}")
+                            }
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }, { error ->
+                        bitmap.recycle()
+                        Log.e(TAG, "$platform screenshot OCR failed", error)
+                    })
+                } catch (error: Exception) {
+                    bitmap.recycle()
+                    Log.e(TAG, "$platform could not start OCR", error)
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                screenshotInFlight = false
+                Log.w(TAG, "$platform screenshot failed: $errorCode")
+                // Some windows cannot be captured individually. A display screenshot is a
+                // fallback on Android 11–13 and for transient invalid-window errors.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    captureDisplayFallback(platform)
+                }
+            }
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= 34 && windowId >= 0) {
+                takeScreenshotOfWindow(windowId, worker, callback)
+            } else {
+                takeScreenshot(Display.DEFAULT_DISPLAY, worker, callback)
+            }
+        } catch (error: Exception) {
+            screenshotInFlight = false
+            Log.w(TAG, "$platform window screenshot request failed; trying display capture", error)
+            captureDisplayFallback(platform)
+        }
+    }
+
+    private var screenScanRunnable: Runnable? = null
+    private var nextWindowScanIndex = 0
+
+    private fun startDriverWindowPolling() {
+        if (screenScanRunnable != null) return
+        val task = object : Runnable {
+            override fun run() {
+                val visibleTargets = findVisibleDriverWindows()
+                if (visibleTargets.isEmpty()) {
+                    handleDriverWindowsGone()
+                    return
+                }
+                val target = visibleTargets[nextWindowScanIndex % visibleTargets.size]
+                nextWindowScanIndex = (nextWindowScanIndex + 1) % visibleTargets.size
+                captureOfferScreenshot(target.first, target.second)
+                mainHandler.postDelayed(this, SCREEN_SCAN_INTERVAL_MS)
+            }
+        }
+        screenScanRunnable = task
+        mainHandler.post(task)
+    }
+
+    private fun findVisibleDriverWindows(): List<Pair<String, Int>> {
+        val visibleWindows = try { windows.toList() } catch (_: Exception) { return emptyList() }
+        return visibleWindows.mapNotNull { window ->
+            val root = try { window.root } catch (_: Exception) { null } ?: return@mapNotNull null
+            val platform = platformForPackage(root.packageName?.toString().orEmpty())
+            try { root.recycle() } catch (_: Exception) { }
+            platform?.let { it to window.id }
+        }.distinct()
+    }
+
+    private fun stopDriverWindowPolling() {
+        screenScanRunnable?.let(mainHandler::removeCallbacks)
+        screenScanRunnable = null
+        nextWindowScanIndex = 0
+    }
+
+    private fun captureVisibleDriverWindows() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        startDriverWindowPolling()
+    }
+
+    private fun recordNoOfferObservation(platform: String, recognizedText: String) {
+        if (recognizedText.isBlank()) return
+        val cleared = offerSessions(platform).observeNoOffer()
+        if (!cleared) return
+
+        pendingOfferAssemblies.remove(platform)?.flush?.let(mainHandler::removeCallbacks)
+        val activeId = pendingOfferId
+        if (activeId != null && pendingPlatform == platform) {
+            // The complete driver window no longer contains an offer card.
+            // Close the record, but the tracker has already released its visual session.
+            updateDecision(activeId, "NEACCEPTATĂ")
+        } else if (overlayPlatform == platform) {
+            OfferOverlay.hide(this@BoltAccessibilityService)
+            overlayPlatform = null
+        }
+        Log.i(TAG, "$platform offer card absent in consecutive OCR frames; session cleared")
+    }
+
+    private fun handleDriverWindowsGone() {
+        stopDriverWindowPolling()
+        pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+        pendingOfferAssemblies.clear()
+        boltOfferSessions.reset()
+        uberOfferSessions.reset()
+        val activeId = pendingOfferId
+        if (activeId != null) updateDecision(activeId, "NEACCEPTATĂ")
+        else {
+            OfferOverlay.hide(this@BoltAccessibilityService)
+            overlayPlatform = null
+        }
+        Log.d(TAG, "No visible Uber/Bolt window; visual offer sessions reset")
+    }
+
+    private fun captureDisplayFallback(platform: String) {
+        if (screenshotInFlight) return
+        screenshotInFlight = true
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, worker, object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    screenshotInFlight = false
+                    val hardware = screenshot.hardwareBuffer
+                    val wrapped = try { Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace) }
+                        catch (error: Exception) {
+                            hardware.close()
+                            Log.e(TAG, "$platform display screenshot conversion failed", error)
                             return
                         }
+                    val bitmap = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                    hardware.close()
+                    wrapped?.recycle()
+                    if (bitmap == null) return
+                    try {
                         ocr.read(bitmap, { recognized ->
-                            bitmap.recycle()
-                            updateRidePhaseFromText(eventPlatform, recognized)
-                            val ocrOffer = parseOffer(eventPlatform, recognized)
-                            val selected = when {
-                                ocrOffer == null -> eventOffer
-                                eventOffer == null -> ocrOffer
-                                offerCompleteness(ocrOffer) >= offerCompleteness(eventOffer) -> ocrOffer
-                                else -> eventOffer
-                            }
-                            if (selected != null) {
-                                handleOffer(eventPlatform, selected, if (ocrOffer != null) recognized else combinedText)
-                            } else {
-                                Log.d(TAG, "$eventPlatform OCR found no offer: ${recognized.take(240)}")
-                            }
+                            try {
+                                val offer = parseOffer(platform, recognized)
+                                if (offer != null) queueOffer(platform, offer, recognized)
+                                else recordNoOfferObservation(platform, recognized)
+                            } finally { bitmap.recycle() }
                         }, { error ->
                             bitmap.recycle()
-                            Log.e(TAG, "$eventPlatform screenshot OCR failed", error)
-                            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                            Log.e(TAG, "$platform fallback OCR failed", error)
                         })
+                    } catch (error: Exception) {
+                        bitmap.recycle()
+                        Log.e(TAG, "$platform fallback OCR could not start", error)
                     }
-                    override fun onFailure(errorCode: Int) {
-                        Log.w(TAG, "$eventPlatform screenshot failed: $errorCode")
-                        eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
-                    }
-                })
-            } else {
-                eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
-            }
-        } else {
-            eventOffer?.let { handleOffer(eventPlatform, it, combinedText) }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    screenshotInFlight = false
+                    Log.w(TAG, "$platform display screenshot failed: $errorCode")
+                }
+            })
+        } catch (error: Exception) {
+            screenshotInFlight = false
+            Log.e(TAG, "$platform display screenshot request failed", error)
         }
     }
 
@@ -306,31 +549,87 @@ class BoltAccessibilityService : AccessibilityService() {
 
     private fun handleOffer(platform: String, offer: RideOffer, rawText: String) {
         val now = SystemClock.elapsedRealtime()
-        // Fare + platform + service + exclusivity are stable across accessibility/OCR snapshots.
-        // Distances and addresses are deliberately excluded because OCR may read map labels.
-        val fingerprint = listOf(
-            platform,
-            String.format(Locale.US, "%.2f", offer.fareLei),
-            String.format(Locale.US, "%.1f", offer.pickupKm ?: -1.0),
-            String.format(Locale.US, "%.1f", offer.tripKm ?: -1.0),
-            offer.serviceType,
-            "exclusive=${offer.isExclusive}"
-        ).joinToString("|")
-        synchronized(recentOfferFingerprints) {
-            val iterator = recentOfferFingerprints.entries.iterator()
-            while (iterator.hasNext()) {
-                if (now - iterator.next().value > DUPLICATE_CACHE_TTL_MS) iterator.remove()
-            }
-            val previousAt = recentOfferFingerprints[fingerprint]
-            if (previousAt != null && now - previousAt < DUPLICATE_WINDOW_MS) {
-                Log.d(TAG, "Ignored duplicate $platform offer event")
+        val tracker = offerSessions(platform)
+        val sessionResult = tracker.observeOffer(offer)
+        val sessionId = tracker.activeSessionId() ?: return
+        if (sessionResult == OfferSessionTracker.Result.UPDATED &&
+            (pendingOfferId == null || pendingPlatform != platform)
+        ) {
+            // The first observation is already being persisted asynchronously.
+            // Do not create a second row while that initial insert is still in flight.
+            Log.d(TAG, "Merged OCR refinement while initial $platform offer save is pending")
+            return
+        }
+        when (sessionResult) {
+            OfferSessionTracker.Result.DUPLICATE -> {
+                Log.d(TAG, "Ignored repeated OCR frame for active $platform offer")
                 return
             }
-            recentOfferFingerprints[fingerprint] = now
-            while (recentOfferFingerprints.size > MAX_RECENT_FINGERPRINTS) {
-                recentOfferFingerprints.remove(recentOfferFingerprints.keys.first())
+            OfferSessionTracker.Result.SUPPRESSED -> {
+                Log.d(TAG, "Ignored closed $platform offer until its card disappears")
+                return
             }
+            OfferSessionTracker.Result.NEW -> Log.d(TAG, "Started new $platform offer session")
+            OfferSessionTracker.Result.UPDATED -> Log.d(TAG, "Updated active $platform offer from OCR")
         }
+
+        // If a fare was already saved but OCR later reveals the other route fields,
+        // update the same pending database row and refresh the HUD instead of creating
+        // a second record for the same offer.
+        val existingId = pendingOfferId
+        val existingOffer = pendingOffer
+        val withinRefinementWindow = existingId != null &&
+            pendingPlatform == platform &&
+            pendingOfferSessionId == sessionId &&
+            now - pendingOfferAt <= PENDING_OFFER_REFINE_WINDOW_MS
+        if (withinRefinementWindow && existingOffer != null && existingId != null) {
+            val merged = mergeOfferFragments(existingOffer, offer)
+            if (merged != existingOffer) {
+                val costs = pendingCosts
+                if (costs != null) {
+                    val refinedAnalysis = RideCalculator.calculate(merged, costs)
+                    pendingOffer = merged
+                    pendingOfferAt = now
+                    pendingFareLei = merged.fareLei
+                    pendingNetLeiPerKm = refinedAnalysis.netLeiPerKm
+                    scope.launch {
+                        try {
+                            val dao = AppDatabase.get(this@BoltAccessibilityService).rideDao()
+                            dao.updatePendingOffer(
+                                id = existingId,
+                                pickupKm = merged.pickupKm,
+                                tripKm = merged.tripKm,
+                                totalKm = refinedAnalysis.totalKm,
+                                fuelCostLei = refinedAnalysis.fuelCostLei,
+                                commissionLei = refinedAnalysis.commissionLei,
+                                netLei = refinedAnalysis.netLei,
+                                netLeiPerKm = refinedAnalysis.netLeiPerKm,
+                                verdict = refinedAnalysis.verdict.name,
+                                pickupAddress = merged.pickupAddress,
+                                destinationAddress = merged.destination,
+                                serviceType = merged.serviceType,
+                                isExclusive = merged.isExclusive,
+                                rawOcrText = offerSummary(merged)
+                            )
+                            val history = dao.observeAll().first()
+                            val advice = RideOfferAdvisor.evaluate(merged, refinedAnalysis, history)
+                            mainHandler.post {
+                                if (pendingOfferId == existingId && pendingOfferSessionId == sessionId) {
+                                    overlayPlatform = platform
+                                    OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice)
+                                }
+                            }
+                            Log.i(TAG, "$platform offer refined: pickup=${merged.pickupKm}; trip=${merged.tripKm}")
+                        } catch (error: Exception) {
+                            Log.e(TAG, "Could not update OCR-refined $platform offer", error)
+                        }
+                    }
+                }
+            }
+            return
+        }
+        // OfferSessionTracker distinguishes repeated frames from a new visual card
+        // using route evidence and card lifecycle, not fare/category-only time windows.
         finalizePreviousOfferAsNotAccepted(platform)
 
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -363,11 +662,19 @@ class BoltAccessibilityService : AccessibilityService() {
         val analysis = RideCalculator.calculate(offer, costs)
         pendingFareLei = offer.fareLei
         pendingNetLeiPerKm = analysis.netLeiPerKm
-        OfferOverlay.show(this, offer, rawText, costs, platform)
+
+        // Render immediately. A Room migration/write problem must not suppress the
+        // live offer HUD; persistence and personal-history advice are secondary operations.
+        val immediateAdvice = RideOfferAdvisor.evaluate(offer, analysis, emptyList())
+        mainHandler.post {
+            overlayPlatform = platform
+            OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, immediateAdvice)
+        }
 
         scope.launch {
             try {
-                val id = AppDatabase.get(this@BoltAccessibilityService).rideDao().insert(
+                val dao = AppDatabase.get(this@BoltAccessibilityService).rideDao()
+                val id = dao.insert(
                     RideRecord(
                         fareLei = offer.fareLei,
                         pickupKm = offer.pickupKm,
@@ -378,7 +685,7 @@ class BoltAccessibilityService : AccessibilityService() {
                         netLei = analysis.netLei,
                         netLeiPerKm = analysis.netLeiPerKm,
                         verdict = analysis.verdict.name,
-                        rawOcrText = rawText.take(4000),
+                        rawOcrText = offerSummary(offer),
                         platform = platform,
                         decisionStatus = "ÎN AȘTEPTARE",
                         isExclusive = offer.isExclusive,
@@ -387,17 +694,81 @@ class BoltAccessibilityService : AccessibilityService() {
                         serviceType = offer.serviceType
                     )
                 )
+                // OCR may have refined the same offer while Room was inserting the
+                // first snapshot. Read the latest offer from this exact session, not
+                // the stale local value captured when the insert began.
+                val latestOffer = tracker.activeOffer(sessionId)
+                if (latestOffer == null) {
+                    dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                    return@launch
+                }
+                val latestAnalysis = RideCalculator.calculate(latestOffer, costs)
+                if (latestOffer != offer) {
+                    dao.updatePendingOffer(
+                        id = id,
+                        pickupKm = latestOffer.pickupKm,
+                        tripKm = latestOffer.tripKm,
+                        totalKm = latestAnalysis.totalKm,
+                        fuelCostLei = latestAnalysis.fuelCostLei,
+                        commissionLei = latestAnalysis.commissionLei,
+                        netLei = latestAnalysis.netLei,
+                        netLeiPerKm = latestAnalysis.netLeiPerKm,
+                        verdict = latestAnalysis.verdict.name,
+                        pickupAddress = latestOffer.pickupAddress,
+                        destinationAddress = latestOffer.destination,
+                        serviceType = latestOffer.serviceType,
+                        isExclusive = latestOffer.isExclusive,
+                        rawOcrText = offerSummary(latestOffer)
+                    )
+                }
+                val history = try { dao.observeAll().first() } catch (error: Exception) {
+                    Log.w(TAG, "Offer saved but personal history could not be loaded", error)
+                    emptyList()
+                }
+                val advice = RideOfferAdvisor.evaluate(latestOffer, latestAnalysis, history)
                 mainHandler.post {
+                    // Only this visual session may own the pending decision and HUD.
+                    if (tracker.isActive(sessionId)) {
+                        overlayPlatform = platform
+                        OfferOverlay.show(this@BoltAccessibilityService, latestOffer, latestAnalysis, platform, advice)
+                    } else {
+                        scope.launch {
+                            try {
+                                dao.updateDecisionStatus(id, "NEACCEPTATĂ")
+                            } catch (error: Exception) {
+                                Log.e(TAG, "Could not close stale offer row", error)
+                            }
+                        }
+                        return@post
+                    }
                     pendingOfferId = id
                     pendingPlatform = platform
+                    pendingOfferSessionId = sessionId
+                    pendingOffer = latestOffer
+                    pendingCosts = costs
+                    pendingOfferAt = SystemClock.elapsedRealtime()
+                    pendingFareLei = latestOffer.fareLei
+                    pendingNetLeiPerKm = latestAnalysis.netLeiPerKm
                     scheduleDecisionTimeout(id, platform)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "Could not save $platform offer", e)
+            } catch (error: Exception) {
+                Log.e(TAG, "HUD shown, but $platform offer could not be persisted", error)
+                mainHandler.post {
+                    Toast.makeText(
+                        this@BoltAccessibilityService,
+                        "RidePulse a citit oferta, dar nu a putut salva istoricul. Verifică baza de date.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
         Log.i(TAG, "$platform offer recorded: fare=${offer.fareLei}; km=${analysis.totalKm}; verdict=${analysis.verdict}")
     }
+
+    private fun offerSummary(offer: RideOffer): String =
+        "fare=${offer.fareLei};pickupKm=${offer.pickupKm};tripKm=${offer.tripKm};" +
+            "pickupMin=${offer.pickupDurationMinutes};tripMin=${offer.durationMinutes};" +
+            "service=${offer.serviceType};exclusive=${offer.isExclusive}"
 
     private fun resolveOfferDecision(platform: String, eventText: String, screenText: String, eventType: Int) {
         val id = pendingOfferId ?: return
@@ -417,33 +788,43 @@ class BoltAccessibilityService : AccessibilityService() {
         ).any(screen::contains)
         val expired = listOf("ofertă expirată", "oferta expirata", "request expired", "offer expired").any(screen::contains)
         when {
-            rejected -> updateDecision(id, "REFUZATĂ")
+            rejected -> updateDecision(id, "REFUZATĂ", closeSession = true)
             accepted || acceptedScreen -> {
                 RidePulseState.tripAccepted(platform, pendingNetLeiPerKm)
                 if (tripStartedScreen) RidePulseState.setPhase(RidePulsePhase.ON_TRIP_PAID, platform)
-                updateDecision(id, "ACCEPTATĂ")
+                updateDecision(id, "ACCEPTATĂ", closeSession = true)
             }
-            expired -> updateDecision(id, "NEACCEPTATĂ")
+            expired -> updateDecision(id, "NEACCEPTATĂ", closeSession = true)
         }
     }
 
     private fun finalizePreviousOfferAsNotAccepted(newPlatform: String) {
         val id = pendingOfferId ?: return
-        if (pendingPlatform == newPlatform) updateDecision(id, "NEACCEPTATĂ")
+        val previousPlatform = pendingPlatform ?: return
+        Log.d(TAG, "Closing previous pending $previousPlatform offer before handling $newPlatform")
+        pendingOfferSessionId?.let { offerSessions(previousPlatform).closeActive(it) }
+        updateDecision(id, "NEACCEPTATĂ")
     }
 
     private fun scheduleDecisionTimeout(id: Long, platform: String) {
         decisionTimeout?.let(mainHandler::removeCallbacks)
         val task = Runnable {
             if (pendingOfferId == id && pendingPlatform == platform) {
-                updateDecision(id, "NECONFIRMATĂ")
+                updateDecision(id, "NECONFIRMATĂ", closeSession = true)
             }
         }
         decisionTimeout = task
         mainHandler.postDelayed(task, OFFER_DECISION_TIMEOUT_MS)
     }
 
-    private fun updateDecision(id: Long, status: String) {
+    private fun updateDecision(id: Long, status: String, closeSession: Boolean = false) {
+        if (closeSession) {
+            val platform = pendingPlatform
+            val sessionId = pendingOfferSessionId
+            if (platform != null && sessionId != null) {
+                offerSessions(platform).closeActive(sessionId)
+            }
+        }
         decisionTimeout?.let(mainHandler::removeCallbacks)
         decisionTimeout = null
         if (status == "ACCEPTATĂ" && pendingFareLei > 0.0) {
@@ -451,8 +832,16 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         pendingOfferId = null
         pendingPlatform = null
+        pendingOfferSessionId = null
         pendingFareLei = 0.0
         pendingNetLeiPerKm = 0.0
+        pendingOffer = null
+        pendingCosts = null
+        pendingOfferAt = 0L
+        // A decision closes the offer card immediately; it must not remain over
+        // the next screen while the driver app returns to its searching state.
+        OfferOverlay.hide(this@BoltAccessibilityService)
+        overlayPlatform = null
         scope.launch {
             try {
                 AppDatabase.get(this@BoltAccessibilityService).rideDao().updateDecisionStatus(id, status)
@@ -470,6 +859,25 @@ class BoltAccessibilityService : AccessibilityService() {
 
         // Explicit call-to-action labels reveal the current connection state:
         // "Go offline" means the driver is online; "Go online" means offline.
+        val searchingForOffers = listOf(
+            "se cauta curse", "cautam curse", "searching for trips",
+            "looking for trips", "finding trips", "waiting for requests",
+            "waiting for trips", "looking for rides", "searching for rides"
+        ).any(text::contains)
+        if (searchingForOffers) {
+            val activeOfferId = pendingOfferId
+            if (activeOfferId != null && pendingPlatform == platform) {
+                updateDecision(activeOfferId, "NEACCEPTATĂ", closeSession = true)
+            } else {
+                offerSessions(platform).closeActive()
+                if (overlayPlatform == platform) {
+                    OfferOverlay.hide(this@BoltAccessibilityService)
+                    overlayPlatform = null
+                }
+            }
+            Log.d(TAG, "$platform returned to searching state; closing active offer and hiding overlay")
+        }
+
         val offlineActionVisible = listOf(
             "go online", "become online", "conecteaza-te", "conecteaza te",
             "devino online", "esti offline", "you're offline", "you are offline",
@@ -526,16 +934,30 @@ class BoltAccessibilityService : AccessibilityService() {
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder) {
-        if (node == null) return
-        node.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
-        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.append(it).append('\n') }
-        for (i in 0 until node.childCount) collectText(node.getChild(i), out)
+        if (node == null || out.length >= MAX_ACCESSIBILITY_TEXT_CHARS) return
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
+        }
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
+        }
+        for (i in 0 until node.childCount) {
+            if (out.length >= MAX_ACCESSIBILITY_TEXT_CHARS) break
+            val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+            try { collectText(child, out) } finally {
+                try { child.recycle() } catch (_: Exception) { }
+            }
+        }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
         decisionTimeout?.let(mainHandler::removeCallbacks)
+        stopDriverWindowPolling()
+        OfferOverlay.hide(this)
+        pendingOfferAssemblies.values.forEach { it.flush?.let(mainHandler::removeCallbacks) }
+        pendingOfferAssemblies.clear()
         if (::ocr.isInitialized) ocr.close()
         try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
         try { unregisterReceiver(appPairReceiver) } catch (_: Exception) { }
@@ -554,10 +976,12 @@ class BoltAccessibilityService : AccessibilityService() {
         const val ACTION_START_APP_PAIR = "ro.boltprofit.assistant.action.START_APP_PAIR"
         const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 400L
-        private const val DUPLICATE_WINDOW_MS = 12000L
-        private const val DUPLICATE_CACHE_TTL_MS = 30000L
-        private const val MAX_RECENT_FINGERPRINTS = 100
+        private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
+        private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
+        private const val SCREEN_SCAN_INTERVAL_MS = 1000L
+        private const val PENDING_OFFER_REFINE_WINDOW_MS = 45000L
+        private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
     }
 }

@@ -1,44 +1,51 @@
-# RidePulse Launcher
+# RidePulse — Android driver assistant
 
-RidePulse is an Android HOME launcher with a native ridesharing assistant for Uber and Bolt drivers.
+RidePulse is a normal Android application for ridesharing drivers using Uber and Bolt. It installs like any other app, appears in the app drawer and has its own launcher icon. It does **not** replace the phone's home screen and does not request the Android HOME role.
 
-## Launcher
+## Home-screen widget
 
-The home app is built on Android Open Source Project Launcher3 with an open-source Pixel-style customization layer. It retains the normal launcher workspace, app drawer, dock, folders, widgets, wallpaper picker, gestures and launcher settings.
+RidePulse includes a native, resizable Android App Widget. Add it from the phone launcher:
 
-The build applies RidePulse branding to the visible app name, icon, onboarding/settings strings and driver surfaces. Upstream license and copyright notices are retained.
+1. Long-press an empty area of the home screen.
+2. Open **Widgets**.
+3. Find **RidePulse** and drag it onto the home screen.
+4. Resize it using the launcher's widget handles.
+
+The widget shows the current shift phase, paid and deadhead kilometres, accepted offer totals and estimated fuel cost. It also provides shortcuts to open RidePulse, Uber, Bolt and Waze. The widget is independent of the launcher implementation and works with launchers that support Android App Widgets.
 
 ## Build
 
-    git clone --recurse-submodules https://github.com/newdevcore/BoltProfitAssistant.git
-    cd BoltProfitAssistant
-    git submodule update --init --recursive
+Open the repository in Android Studio and build the `:app` module, or use a local Gradle 8.9 installation with JDK 17:
 
-Open the launcher3 directory in Android Studio or use the GitHub Actions workflow. The current build uses JDK 21 and Android 16 / API 37.
+    gradle --no-daemon clean assembleDebug
 
-## RidePulse driver tools
+The debug APK is generated at:
 
-The launcher APK includes the RidePulse driver modules:
+    app/build/outputs/apk/debug/app-debug.apk
 
-- Uber/Bolt accessibility event detection and ML Kit OCR for offer cards. Uber parsing tolerates fare-only/partial cards so offers are retained as INCOMPLETE instead of being silently dropped when OCR misses distance or ETA values; screenshot OCR now uses the event's matching app window and a faster retry cadence.
-- Fare analysis using pickup distance, trip distance, fuel, Bolt commission, weekly/monthly fixed costs, net lei/km and net lei/hour when both pickup and trip ETAs are available.
-- Offer history stored in Room.
-- A RidePulse driver dashboard available from the app drawer.
-- A resizable, redesigned home-screen widget with shift phase, paid/deadhead kilometres, accepted-offer total, estimated fuel cost and direct Uber/Bolt/Waze launch actions. The build inserts it into Launcher3's default workspace layouts for fresh launcher profiles; existing launcher databases are not silently rewritten on upgrade.
-- Three two-app presets: Uber + Bolt, Uber + Waze, Bolt + Waze. RidePulse launches the secondary app first, then the primary app, and asks its enabled Accessibility service to dock the foreground app and select the secondary task from Recents. This is UI automation and depends on Android exposing the split-docking action and the Recents accessibility tree. The driver must still set the other platform Offline manually.
-- Foreground GPS telemetry, paid/deadhead distance accounting, estimated fuel cost and persisted location/time profitability samples for hotspot insights.
+GitHub Actions builds the standalone APK and uploads it as the `ridepulse-standalone-debug-apk` artifact.
+
+## Driver tools
+
+- Uber/Bolt accessibility event detection and ML Kit OCR for offer cards. Partial cards are retained as INCOMPLETE instead of being silently dropped when OCR misses distance or ETA values.
+- Fare analysis using pickup distance, trip distance, fuel, Bolt commission, weekly/monthly fixed costs, net lei/km and net lei/hour when ETA values are available.
+- Offer history stored locally with Room.
+- Driver dashboard with shift controls, earnings insights, cost settings and ride history.
+- Foreground GPS telemetry, paid/deadhead distance accounting, estimated fuel cost and persisted location/time samples for hotspot insights.
 - Configurable fuel consumption, fuel price, Bolt commission, other costs, fleet/contract costs, rent and profitability thresholds.
 - Passenger privacy action that stops GPS telemetry and hides the offer overlay; it does not silently suppress third-party notifications.
 - Quick replies copied to the clipboard. Messages are not sent automatically.
-- Incident evidence: user-started visible audio recording, consent-based screen recording, Accessibility screenshot capture, GPS metadata and ZIP export.
+- Incident evidence tools: user-started audio recording, consent-based screen recording, Accessibility screenshot capture, GPS metadata and ZIP export.
+- Native resizable home-screen widget with shift status, statistics and Uber/Bolt/Waze shortcuts.
 
-## Important limits
+## Platform and privacy limits
 
-- Android does not expose a supported public API to force Uber or Bolt Offline. RidePulse opens the other app and provides an assisted reminder; it does not auto-tap third-party UI.
-- Android's standard split-screen supports two apps only. RidePulse uses the public Accessibility global docking action plus Recents task selection; Android may omit that action or change the Recents UI, in which case the second app must be selected manually. Three simultaneous app windows are not supported by stock Pixel Android; the three-app tiling preset is reported as unsupported rather than claiming success.
-- Incident video currently records the phone display, not a road-facing dashcam. Screenshot capture requires the RidePulse accessibility service to be enabled.
-- GPS totals depend on accurate trip-phase signals. Verify Uber/Bolt trip-start/end detection on the installed app versions before relying on distance or hotspot analytics.
-- Hotspot values are estimates derived from accepted offer economics during paid GPS segments, not verified platform demand or actual completed-trip revenue.
-- Full privileged Pixel Recents integration is not available to ordinary third-party HOME apps on every device.
+- RidePulse does not replace the default launcher and does not add a HOME intent filter.
+- Android requires explicit runtime permissions and foreground-service disclosures for location and microphone use. Screen recording requires the system MediaProjection consent prompt. A previous consent cannot be used to bypass Android's current recording and foreground-service restrictions.
+- Android does not expose a supported public API to force Uber or Bolt Offline. RidePulse opens the other app and provides assisted actions; it does not auto-tap third-party UI.
+- Standard Android split-screen supports two apps only. Three simultaneous app windows are not supported on stock Pixel Android.
+- Incident video records the phone display, not a road-facing dashcam. Screenshot capture requires the RidePulse Accessibility service to be enabled.
+- GPS totals depend on accurate trip-phase signals. Verify Uber/Bolt trip-start/end detection on installed app versions before relying on distance or hotspot analytics.
+- Hotspot values are estimates derived from accepted-offer economics during paid GPS segments, not verified platform demand or actual completed-trip revenue.
 
-The branch is still undergoing CI and physical-device validation. A successful CI build does not replace testing on the target Pixel 6.
+CI success confirms that the APK compiles; it does not replace physical-device testing. Validate permissions, Accessibility, overlay behavior, widget refresh and recording behavior on the target Pixel device before using RidePulse during live rides.

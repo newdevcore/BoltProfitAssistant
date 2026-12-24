@@ -41,9 +41,18 @@ object UberOfferParser {
                 tripKm = distances[1].takeIf { it > 0.0 }
             }
             distances.size == 1 -> {
-                // Uber sometimes exposes only the trip distance in compact offer cards.
-                pickupKm = null
-                tripKm = distances[0].takeIf { it > 0.0 }
+                // Preserve the semantic role from the OCR line: "La ... distanță" is pickup,
+                // while "Cursă" is the paid trip. Never relabel one as the other.
+                val distanceLine = card.lines().firstOrNull { kmPattern.containsMatchIn(it) }.orEmpty()
+                val isPickupDistance = Regex("\\bla\\b.*distan", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(distanceLine)
+                if (isPickupDistance) {
+                    pickupKm = distances[0].takeIf { it > 0.0 }
+                    tripKm = null
+                } else {
+                    pickupKm = null
+                    tripKm = distances[0].takeIf { it > 0.0 }
+                }
             }
             else -> {
                 pickupKm = null

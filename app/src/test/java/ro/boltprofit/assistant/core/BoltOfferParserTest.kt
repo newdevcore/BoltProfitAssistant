@@ -46,6 +46,46 @@ class BoltOfferParserTest {
         assertEquals("COLET", parcel!!.serviceType)
     }
 
+    @Test fun keepsPartialBoltOffersWithoutInventingMissingDistances() {
+        val pickupOnly = BoltOfferParser.parse("12,50 lei\\nPreluare 1,2 km")
+        assertNotNull(pickupOnly)
+        assertEquals(1.2, pickupOnly!!.pickupKm!!, 0.001)
+        assertNull(pickupOnly.tripKm)
+
+        val tripOnly = BoltOfferParser.parse("12,50 lei\\nCursa 4,5 km")
+        assertNotNull(tripOnly)
+        assertNull(tripOnly!!.pickupKm)
+        assertEquals(4.5, tripOnly.tripKm!!, 0.001)
+    }
+
+    @Test fun parsesCurrencyPrefixUsedBySomeOcrLayouts() {
+        val offer = BoltOfferParser.parse("RON 10,50\\nPreluare 1,4 km\\nCursa 2,4 km")
+        assertNotNull(offer)
+        assertEquals(10.5, offer!!.fareLei, 0.001)
+        assertEquals(1.4, offer.pickupKm!!, 0.001)
+        assertEquals(2.4, offer.tripKm!!, 0.001)
+    }
+
+    @Test fun assignsUnlabelledPickupWhenTripLineIsExplicit() {
+        val offer = BoltOfferParser.parse("12,50 lei\\n1,2 km\\nCursa 4,5 km")
+        assertNotNull(offer)
+        assertEquals(1.2, offer!!.pickupKm!!, 0.001)
+        assertEquals(4.5, offer.tripKm!!, 0.001)
+    }
+
+    @Test fun prefersNetRideFareOverPriorityBonusAmount() {
+        val offer = BoltOfferParser.parse("""
+            Prioritate • Bolt • +2,92 lei inclus
+            11,92 lei (NET, taxe incluse)
+            Preluare 2,5 km • 5 min
+            Cursa 2,5 km • 5 min
+        """.trimIndent())
+        assertNotNull(offer)
+        assertEquals(11.92, offer!!.fareLei, 0.001)
+        assertEquals(2.5, offer.pickupKm!!, 0.001)
+        assertEquals(2.5, offer.tripKm!!, 0.001)
+    }
+
     @Test fun rejectsTextWithoutFare() {
         assertNull(BoltOfferParser.parse("Preluare 1,2 km Cursa 4,5 km"))
     }

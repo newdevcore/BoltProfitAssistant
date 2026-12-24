@@ -16,6 +16,7 @@ import ro.boltprofit.assistant.core.RideAnalysis
 import ro.boltprofit.assistant.core.RideCalculator
 import ro.boltprofit.assistant.core.RideOffer
 import ro.boltprofit.assistant.core.VehicleCosts
+import ro.boltprofit.assistant.core.RideOfferAdvice
 import java.util.Locale
 
 /**
@@ -31,14 +32,18 @@ object OfferOverlay {
     private var dismissRunnable: Runnable? = null
 
     fun show(context: Context, offer: RideOffer, sourceText: String, costs: VehicleCosts, platform: String = "BOLT") {
-        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform)
+        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform, null)
     }
 
     fun show(context: Context, offer: RideOffer, analysis: RideAnalysis) {
-        showAnalysis(context, offer, analysis, "BOLT")
+        showAnalysis(context, offer, analysis, "BOLT", null)
     }
 
-    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String) {
+    fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice) {
+        showAnalysis(context, offer, analysis, platform, advice)
+    }
+
+    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
         mainHandler.post {
             hideNow()
@@ -105,14 +110,14 @@ object OfferOverlay {
             card.addView(fare)
 
             val perKm = TextView(appContext).apply {
-                text = String.format(Locale("ro", "RO"), "%.2f lei/km • %s", analysis.netLeiPerKm, verdict)
+                text = if (analysis.verdict == ro.boltprofit.assistant.core.Verdict.INCOMPLETE) "— lei/km • DATE / COSTURI INCOMPLETE" else String.format(Locale("ro", "RO"), "%.2f lei/km • %s", analysis.netLeiPerKm, verdict)
                 setTextColor(accent)
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
             }
             card.addView(perKm)
 
-            if (offer.totalDurationMinutes > 0) {
+            if (offer.totalDurationMinutes > 0 && analysis.verdict != ro.boltprofit.assistant.core.Verdict.INCOMPLETE) {
                 val hourly = TextView(appContext).apply {
                     text = String.format(Locale("ro", "RO"), "%.2f lei/oră net estimat", analysis.netLeiPerHour)
                     setTextColor(Color.WHITE)
@@ -132,10 +137,13 @@ object OfferOverlay {
             val distance = TextView(appContext).apply {
                 text = String.format(
                     Locale("ro", "RO"),
-                    "Preluare  %.1f km • %d min\nCursă  %.1f km • %d min\nTotal  %.1f km • %d min",
-                    offer.pickupKm ?: 0.0, offer.pickupDurationMinutes ?: 0,
-                    offer.tripKm ?: 0.0, offer.durationMinutes ?: 0,
-                    analysis.totalKm, offer.totalDurationMinutes
+                    "Preluare  %s • %s\nCursă  %s • %s\nTotal  %s • %s",
+                    offer.pickupKm?.let { String.format(Locale("ro", "RO"), "%.1f km", it) } ?: "—",
+                    offer.pickupDurationMinutes?.let { "$it min" } ?: "—",
+                    offer.tripKm?.let { String.format(Locale("ro", "RO"), "%.1f km", it) } ?: "—",
+                    offer.durationMinutes?.let { "$it min" } ?: "—",
+                    if (offer.pickupKm != null && offer.tripKm != null) String.format(Locale("ro", "RO"), "%.1f km", analysis.totalKm) else "—",
+                    if (offer.totalDurationMinutes > 0) "${offer.totalDurationMinutes} min" else "—"
                 )
                 setTextColor(Color.WHITE)
                 textSize = 14f
@@ -144,13 +152,34 @@ object OfferOverlay {
             card.addView(distance)
 
             val net = TextView(appContext).apply {
-                text = String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
+                text = if (analysis.verdict == ro.boltprofit.assistant.core.Verdict.INCOMPLETE)
+                    if (offer.pickupKm != null && offer.tripKm != null) "Net estimat: verifică setările costurilor fixe" else "Net estimat: indisponibil până la citirea tuturor distanțelor"
+                else String.format(Locale("ro", "RO"), "Net estimat: %.2f lei", analysis.netLei)
                 setTextColor(accent)
                 textSize = 17f
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(0, dp(appContext, 9), 0, 0)
             }
             card.addView(net)
+
+            advice?.let { recommendation ->
+                val adviceTitle = TextView(appContext).apply {
+                    text = recommendation.headline
+                    setTextColor(accent)
+                    textSize = 14f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, dp(appContext, 10), 0, dp(appContext, 2))
+                }
+                card.addView(adviceTitle)
+
+                val adviceBody = TextView(appContext).apply {
+                    text = recommendation.explanation + "\n" + recommendation.evidence
+                    setTextColor(Color.rgb(190, 202, 195))
+                    textSize = 12f
+                    setLineSpacing(dp(appContext, 2).toFloat(), 1f)
+                }
+                card.addView(adviceBody)
+            }
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,

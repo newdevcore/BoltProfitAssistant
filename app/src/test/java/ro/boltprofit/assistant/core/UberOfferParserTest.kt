@@ -91,8 +91,15 @@ class UberOfferParserTest {
     }
 
     @Test fun rejectsOfferWhenPickupOrTripDistanceMissing() {
-        assertNull(UberOfferParser.parse("16,05 RON Cursă: 7 min. (4.1 km)"))
-        assertNull(UberOfferParser.parse("16,05 RON La 4 min. (1.3 km) distanță"))
+        val missingPickup = UberOfferParser.parse("16,05 RON Cursă: 7 min. (4.1 km)")
+        assertNotNull(missingPickup)
+        assertNull(missingPickup!!.pickupKm)
+        assertEquals(4.1, missingPickup.tripKm!!, 0.001)
+
+        val missingTrip = UberOfferParser.parse("16,05 RON La 4 min. (1.3 km) distanță")
+        assertNotNull(missingTrip)
+        assertEquals(1.3, missingTrip!!.pickupKm!!, 0.001)
+        assertNull(missingTrip.tripKm)
     }
 
     @Test fun rejectsTextWithoutFare() {

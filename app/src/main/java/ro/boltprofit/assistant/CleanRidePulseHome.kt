@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Settings
@@ -74,6 +75,7 @@ fun CleanRidePulseHome(
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text("Acasă") }, colors = navColors())
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Filled.BarChart, null) }, label = { Text("Activitate") }, colors = navColors())
                 NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Setări") }, colors = navColors())
+                NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Filled.LocalGasStation, null) }, label = { Text("Carburant") }, colors = navColors())
             }
         }
     ) { padding ->
@@ -84,7 +86,7 @@ fun CleanRidePulseHome(
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("RidePulse", color = TextMain, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text(if (page == 0) "ASISTENTUL TĂU DE CURSE" else if (page == 1) "REZUMATUL ZILEI" else "PREFERINȚE", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                    Text(when (page) { 0 -> "ASISTENTUL TĂU DE CURSE"; 1 -> "REZUMATUL ZILEI"; 2 -> "PREFERINȚE"; else -> "PREȚURI DIN COMUNITATE" }, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.4.sp)
                 }
                 Surface(color = PanelSoft, shape = CircleShape) {
                     Row(Modifier.padding(horizontal = 13.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -185,12 +187,15 @@ fun CleanRidePulseHome(
                         Text("Istoric și analiză")
                     }
                 }
-                else -> {
+                2 -> {
                     Text("Setări și instrumente", color = TextMain, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     SimpleSetting("Costuri și praguri", "Consum, preț combustibil, comisioane, chirie și praguri lei/km", onSettings)
                     SimpleSetting("Detectarea ofertelor", "Activează sau verifică serviciul de accesibilitate pentru Uber și Bolt", onOfferDetectionSettings)
                     SimpleSetting("Widget RidePulse", "Adaugă-l din meniul Widgets al telefonului", {})
                     SimpleSetting("Instrumente suplimentare", "Înregistrare, confidențialitate și mesaje rapide") { showActions = true }
+                }
+                3 -> {
+                    FuelPricesScreen()
                 }
             }
             Spacer(Modifier.height(8.dp))

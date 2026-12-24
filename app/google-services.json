@@ -9,9 +9,19 @@
       "mobilesdk_app_id": "1:15073818909:android:54b6ddb6b3b82581ff49f4",
       "android_client_info": { "package_name": "ro.boltprofit.assistant" }
     },
-    "oauth_client": [],
+    "oauth_client": [{
+      "client_id": "15073818909-oguvsk88foc7sijh7c6tla8pfaj259lv.apps.googleusercontent.com",
+      "client_type": 3
+    }],
     "api_key": [{ "current_key": "AIzaSyCAFMilhe2EHZXbOPfjysdp4qbGrXnOnfE" }],
-    "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    "services": {
+      "appinvite_service": {
+        "other_platform_oauth_client": [{
+          "client_id": "15073818909-oguvsk88foc7sijh7c6tla8pfaj259lv.apps.googleusercontent.com",
+          "client_type": 3
+        }]
+      }
+    }
   }],
   "configuration_version": "1"
 }

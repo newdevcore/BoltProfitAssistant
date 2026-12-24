@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.tasks.await
 
 enum class FuelType(val label: String) {
     GASOLINE_95("Benzină 95"),
@@ -45,12 +46,12 @@ class FuelPricesRepository(
 
     suspend fun register(email: String, password: String) {
         require(email.isNotBlank() && password.length >= 6) { "Introdu un email valid și o parolă de minimum 6 caractere." }
-        auth.createUserWithEmailAndPassword(email.trim(), password).result
+        auth.createUserWithEmailAndPassword(email.trim(), password).await()
     }
 
     suspend fun signIn(email: String, password: String) {
         require(email.isNotBlank() && password.isNotBlank()) { "Completează emailul și parola." }
-        auth.signInWithEmailAndPassword(email.trim(), password).result
+        auth.signInWithEmailAndPassword(email.trim(), password).await()
     }
 
     fun signOut() = auth.signOut()
@@ -63,7 +64,7 @@ class FuelPricesRepository(
         doc.set(mapOf(
             "name" to name.trim(), "brand" to brand.trim(), "address" to address.trim(),
             "latitude" to latitude, "longitude" to longitude, "createdBy" to uid, "createdAt" to Timestamp.now()
-        )).awaitResult()
+        ) ).await()
         return doc.id
     }
 
@@ -98,12 +99,4 @@ class FuelPricesRepository(
                         doc.getString("unit") ?: "L", doc.getString("reportedBy").orEmpty(), doc.getTimestamp("reportedAt"))
                 })
             }
-}
-
-private suspend fun com.google.android.gms.tasks.Task<*>.awaitResult() {
-    kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
-        addOnSuccessListener { if (continuation.isActive) continuation.resume(Unit) {} }
-        addOnFailureListener { if (continuation.isActive) continuation.resumeWith(Result.failure(it)) }
-        addOnCanceledListener { continuation.cancel() }
-    }
 }

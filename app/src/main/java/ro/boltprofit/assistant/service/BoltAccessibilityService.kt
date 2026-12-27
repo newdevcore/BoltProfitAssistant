@@ -107,10 +107,20 @@ class BoltAccessibilityService : AccessibilityService() {
     }
     private val offerOcrReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val platform = intent?.getStringExtra(RidePulseCaptureService.EXTRA_PLATFORM) ?: return
+            val requestedPlatform = intent?.getStringExtra(RidePulseCaptureService.EXTRA_PLATFORM) ?: return
             val text = intent.getStringExtra(RidePulseCaptureService.EXTRA_OCR_TEXT).orEmpty()
-            if (text.isBlank() || platform !in setOf(PLATFORM_BOLT, PLATFORM_UBER)) return
-            parseOffer(platform, text)?.let { queueOffer(platform, it, text) }
+            if (text.isBlank()) return
+            val detected = if (requestedPlatform == PLATFORM_BOLT || requestedPlatform == PLATFORM_UBER) {
+                parseOffer(requestedPlatform, text)?.let { requestedPlatform to it }
+            } else {
+                parseOfferWithDetection(text)
+            }
+            if (detected == null) {
+                Log.d(TAG, "MediaProjection OCR frame rejected by direct-offer parser; chars=${text.length}")
+            } else {
+                Log.i(TAG, "MediaProjection recognized ${detected.first} offer; fare=${detected.second.fareLei}")
+                queueOffer(detected.first, detected.second, text)
+            }
         }
     }
     private val mainHandler = Handler(Looper.getMainLooper())

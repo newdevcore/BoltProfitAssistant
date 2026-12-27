@@ -16,6 +16,7 @@ object UberOfferParser {
     private val offerContextPattern = Regex("\\b(accept[aă]?|ofert[aă]?|preluare|pickup|curs[aă]?|trip|minute|minutes|\\d+\\s*min)\\b", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): RideOffer? {
+        if (!DirectOfferContext.isEligible(text)) return null
         val normalized = text
             .replace('\u00a0', ' ')
             .replace('\u202f', ' ')

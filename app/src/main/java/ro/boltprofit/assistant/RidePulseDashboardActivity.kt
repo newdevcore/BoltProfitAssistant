@@ -820,7 +820,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
                 onDismissRequest = { showCaptureDiagnostics = false },
                 title = { Text("Diagnostic RidePulse") },
                 text = { Text(captureDiagnosticsText) },
-                confirmButton = { TextButton(onClick = { showCaptureDiagnostics = false }) { Text("Închide") } }
+                confirmButton = { Button(onClick = { showCaptureDiagnostics = false }) { Text("Închide") } }
             )
         }
         if (showCosts) CostSettingsDialog(activity) { showCosts = false }

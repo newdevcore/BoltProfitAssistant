@@ -422,6 +422,15 @@ class BoltAccessibilityService : AccessibilityService() {
                     hardware.close()
                     wrapped?.recycle()
                     if (bitmap == null) return
+                    // A display-wide fallback also captures RidePulse's own overlay.
+                    // Its fare and route labels can be mistaken for a fresh Bolt/Uber offer,
+                    // recreating a stale card indefinitely. Never parse a full-display frame
+                    // while our HUD is visible; the provider-window capture remains primary.
+                    if (overlayPlatform == platform) {
+                        bitmap.recycle()
+                        Log.d(TAG, "$platform display fallback skipped while RidePulse HUD is visible")
+                        return
+                    }
                     try {
                         ocr.read(bitmap, { recognized ->
                             try {

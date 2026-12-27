@@ -448,6 +448,8 @@ class RidePulseDashboardActivity : ComponentActivity() {
         var editingQuickMessage by remember { mutableStateOf(-1) }
         var quickMessageDraft by remember { mutableStateOf("") }
         var showInsights by remember { mutableStateOf(false) }
+        var showCaptureDiagnostics by remember { mutableStateOf(false) }
+        var captureDiagnosticsText by remember { mutableStateOf("") }
         val accent = androidx.compose.ui.graphics.Color(0xFFC5AEFF)
         val ink = androidx.compose.ui.graphics.Color(0xFF121119)
         val panel = androidx.compose.ui.graphics.Color(0xFF211F2A)
@@ -761,6 +763,22 @@ class RidePulseDashboardActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            InfoCard("Diagnostic detectare oferte", "Verifică dacă ecranul este capturat, dacă OCR-ul rulează și dacă parserul recunoaște ofertele.") {
+                                OutlinedButton(onClick = {
+                                    val p = activity.getSharedPreferences("ridepulse_diagnostics", MODE_PRIVATE)
+                                    fun value(key: String) = p.getString(key, "—") ?: "—"
+                                    captureDiagnosticsText = listOf(
+                                        "Captură: " + value("capture_state"),
+                                        "Ultimul cadru: " + value("last_frame_at"),
+                                        "Ultimul OCR: " + value("last_ocr_at"),
+                                        "Caractere OCR: " + value("last_ocr_chars"),
+                                        "Ultima trimitere: " + value("last_forward_at"),
+                                        "Parser: " + value("last_parser_result"),
+                                        "Eroare: " + value("capture_error")
+                                    ).joinToString("\n")
+                                    showCaptureDiagnostics = true
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Verifică starea capturii și OCR") }
+                            }
                             SettingsAction("Detectarea ofertelor", "Permisiunea Accessibility pentru Uber și Bolt", androidx.compose.material.icons.Icons.Filled.Visibility) { activity.openAccessibilitySettings() }
                             SettingsAction("Overlay rentabilitate", "Permite afișarea informațiilor peste aplicații", androidx.compose.material.icons.Icons.Filled.Layers) { activity.openOverlaySettings() }
                             SettingsAction("Costuri și praguri", "Consum, combustibil, comisioane și chirie", androidx.compose.material.icons.Icons.Filled.Payments) { showCosts = true }
@@ -797,6 +815,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
             )
         }
 
+        if (showCaptureDiagnostics) {
+            AlertDialog(
+                onDismissRequest = { showCaptureDiagnostics = false },
+                title = { Text("Diagnostic RidePulse") },
+                text = { Text(captureDiagnosticsText) },
+                confirmButton = { TextButton(onClick = { showCaptureDiagnostics = false }) { Text("Închide") } }
+            )
+        }
         if (showCosts) CostSettingsDialog(activity) { showCosts = false }
 
         if (showIncidentTools) {

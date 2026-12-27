@@ -115,10 +115,13 @@ class BoltAccessibilityService : AccessibilityService() {
             } else {
                 parseOfferWithDetection(text)
             }
+            val diagnostics = getSharedPreferences("ridepulse_diagnostics", MODE_PRIVATE)
             if (detected == null) {
-                Log.d(TAG, "MediaProjection OCR frame rejected by direct-offer parser; chars=${text.length}")
+                diagnostics.edit().putString("last_parser_result", "RESPINSĂ (" + text.length + " caractere)").putLong("updated_at", System.currentTimeMillis()).apply()
+                Log.d(TAG, "MediaProjection OCR frame rejected by direct-offer parser; chars=" + text.length)
             } else {
-                Log.i(TAG, "MediaProjection recognized ${detected.first} offer; fare=${detected.second.fareLei}")
+                diagnostics.edit().putString("last_parser_result", "OFERTĂ " + detected.first + " • " + detected.second.fareLei + " lei").putLong("updated_at", System.currentTimeMillis()).apply()
+                Log.i(TAG, "MediaProjection recognized " + detected.first + " offer; fare=" + detected.second.fareLei)
                 queueOffer(detected.first, detected.second, text)
             }
         }

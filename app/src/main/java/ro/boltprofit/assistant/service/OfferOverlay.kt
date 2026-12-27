@@ -30,6 +30,8 @@ object OfferOverlay {
     private var overlayView: View? = null
     private var windowManager: WindowManager? = null
     private var dismissRunnable: Runnable? = null
+    // Refreshes of the same offer must never extend the HUD lifetime indefinitely.
+    private var activeDeadlineAt: Long = 0L
 
     fun show(context: Context, offer: RideOffer, sourceText: String, costs: VehicleCosts, platform: String = "BOLT") {
         showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform, null, null)
@@ -50,6 +52,14 @@ object OfferOverlay {
     private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?, onDismiss: (() -> Unit)?) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
         mainHandler.post {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val previousDeadline = activeDeadlineAt
+            // A repeated OCR refinement may redraw the same offer, but it cannot keep
+            // the overlay alive forever. Once its original deadline passes, stay hidden.
+            if (previousDeadline > 0L && now >= previousDeadline) {
+                hideNow()
+                return@post
+            }
             hideNow()
             val appContext = context.applicationContext
             val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -212,9 +222,13 @@ object OfferOverlay {
                     .all["overlay_timeout_seconds"]
                 val timeout = (rawTimeout?.toString()?.toIntOrNull() ?: DEFAULT_TIMEOUT_SECONDS)
                     .coerceIn(3, 120)
+                val deadline = if (previousDeadline > 0L) previousDeadline
+                    else now + timeout * 1000L
+                activeDeadlineAt = deadline
+                val remaining = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
                 val runnable = Runnable { hideNow() }
                 dismissRunnable = runnable
-                mainHandler.postDelayed(runnable, timeout * 1000L)
+                mainHandler.postDelayed(runnable, remaining)
             } catch (error: Exception) {
                 dismissRunnable?.let { mainHandler.removeCallbacks(it) }
                 dismissRunnable = null
@@ -231,6 +245,7 @@ object OfferOverlay {
     }
 
     private fun hideNow() {
+        activeDeadlineAt = 0L
         dismissRunnable?.let { mainHandler.removeCallbacks(it) }
         dismissRunnable = null
         val view = overlayView

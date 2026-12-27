@@ -105,7 +105,7 @@ class OcrFrameValidator(
     )
 
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
-        .replace('\\u00a0', ' ')
+        .replace("\u00A0", " ")
         .replace("ă", "a").replace("â", "a").replace("î", "i")
         .replace("ș", "s").replace("ş", "s").replace("ț", "t").replace("ţ", "t")
 

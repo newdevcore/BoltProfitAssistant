@@ -120,6 +120,23 @@ class RidePulseDashboardActivity : ComponentActivity() {
             ContextCompat.startForegroundService(this, service)
         }
     }
+    private val offerCaptureConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val service = Intent(this, ro.boltprofit.assistant.service.RidePulseCaptureService::class.java).apply {
+                action = ro.boltprofit.assistant.service.RidePulseCaptureService.ACTION_START
+                putExtra(ro.boltprofit.assistant.service.RidePulseCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(ro.boltprofit.assistant.service.RidePulseCaptureService.EXTRA_DATA, result.data)
+            }
+            try {
+                ContextCompat.startForegroundService(this, service)
+                beginShiftAfterCaptureConsent()
+            } catch (error: Exception) {
+                toast("Nu am putut porni capturarea OCR: ${error.message ?: "eroare Android"}")
+            }
+        } else {
+            toast("Capturarea ecranului este necesară pentru detectarea ofertelor când Bolt/Uber nu sunt în prim-plan.")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -346,9 +363,14 @@ class RidePulseDashboardActivity : ComponentActivity() {
             )
             return
         }
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        offerCaptureConsent.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun beginShiftAfterCaptureConsent() {
         RidePulseState.setPhase(RidePulsePhase.IDLE_MULTI_APP)
         requestLocation()
-        toast("RidePulse monitorizează ofertele Uber și Bolt.")
+        toast("RidePulse monitorizează ofertele directe Uber și Bolt prin OCR.")
     }
 
     private fun openAccessibilitySettings() =

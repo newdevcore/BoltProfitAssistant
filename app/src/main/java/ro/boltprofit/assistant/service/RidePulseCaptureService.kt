@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.util.Log
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -42,7 +43,7 @@ class RidePulseCaptureService : Service() {
     private var lastFrameAt = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
-        override fun onStop() { stopCapture() }
+        override fun onStop() { Log.w(TAG, "MediaProjection stopped by Android/user"); stopCapture() }
     }
 
     override fun onCreate() {
@@ -65,6 +66,7 @@ class RidePulseCaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        Log.i(TAG, "Starting MediaProjection capture; resultCode=$resultCode")
         startForegroundCapture(resultCode, data)
         return START_NOT_STICKY
     }
@@ -96,6 +98,7 @@ class RidePulseCaptureService : Service() {
             (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
             val width = metrics.widthPixels
             val height = metrics.heightPixels
+            Log.i(TAG, "Display metrics ${width}x${height} density=${metrics.densityDpi}")
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader?.setOnImageAvailableListener({ source ->
                 val now = SystemClock.elapsedRealtime()
@@ -122,7 +125,9 @@ class RidePulseCaptureService : Service() {
                 null,
                 captureHandler
             )
-        } catch (_: Exception) {
+            Log.i(TAG, "VirtualDisplay created=${display != null}; OCR reader ready=${reader != null}")
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not initialize MediaProjection capture", error)
             stopCapture()
         }
     }
@@ -142,28 +147,30 @@ class RidePulseCaptureService : Service() {
             image.close()
             ocr?.read(bitmap, { text ->
                 bitmap.recycle()
-                if (text.isNotBlank()) publishOfferText(text)
+                if (text.isNotBlank()) {
+                    Log.d(TAG, "OCR frame completed; chars=${text.length}")
+                    publishOfferText(text)
+                } else Log.d(TAG, "OCR frame completed with no text")
                 processing.set(false)
-            }, {
+            }, { error ->
+                Log.e(TAG, "ML Kit OCR failed", error)
                 bitmap.recycle()
                 processing.set(false)
             })
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not process captured frame", error)
             try { image.close() } catch (_: Exception) { }
             processing.set(false)
         }
     }
 
     private fun publishOfferText(text: String) {
-        // Do not broadcast arbitrary screen text. Only complete parser-recognized
-        // provider offer cards are forwarded to the existing session/persistence flow.
-        val platform = when {
-            UberOfferParser.parse(text) != null -> BoltAccessibilityService.PLATFORM_UBER
-            BoltOfferParser.parse(text) != null -> BoltAccessibilityService.PLATFORM_BOLT
-            else -> return
-        }
+        // Send OCR frames only inside this app. The Accessibility service is the
+        // single authority that validates direct-offer context and invokes the parser.
+        // This avoids silently losing frames here before the receiver can diagnose them.
+        Log.d(TAG, "Forwarding OCR frame to offer validator; chars=${text.length}")
         sendBroadcast(Intent(ACTION_OFFER_OCR).setPackage(packageName).apply {
-            putExtra(EXTRA_PLATFORM, platform)
+            putExtra(EXTRA_PLATFORM, "AUTO")
             putExtra(EXTRA_OCR_TEXT, text.take(MAX_OCR_CHARS))
         })
     }
@@ -199,6 +206,7 @@ class RidePulseCaptureService : Service() {
         const val EXTRA_RESULT_CODE = "offer_capture_result_code"
         const val EXTRA_DATA = "offer_capture_result_data"
         const val EXTRA_PLATFORM = "offer_platform"
+        private const val TAG = "RidePulseCapture"
         const val EXTRA_OCR_TEXT = "offer_ocr_text"
         private const val NOTIFICATION_ID = 504
         private const val FRAME_INTERVAL_MS = 650L

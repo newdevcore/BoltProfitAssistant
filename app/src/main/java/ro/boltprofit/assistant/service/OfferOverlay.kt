@@ -32,18 +32,22 @@ object OfferOverlay {
     private var dismissRunnable: Runnable? = null
 
     fun show(context: Context, offer: RideOffer, sourceText: String, costs: VehicleCosts, platform: String = "BOLT") {
-        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform, null)
+        showAnalysis(context, offer, RideCalculator.calculate(offer, costs), platform, null, null)
     }
 
     fun show(context: Context, offer: RideOffer, analysis: RideAnalysis) {
-        showAnalysis(context, offer, analysis, "BOLT", null)
+        showAnalysis(context, offer, analysis, "BOLT", null, null)
     }
 
     fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice) {
-        showAnalysis(context, offer, analysis, platform, advice)
+        showAnalysis(context, offer, analysis, platform, advice, null)
     }
 
-    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?) {
+    fun show(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice, onDismiss: () -> Unit) {
+        showAnalysis(context, offer, analysis, platform, advice, onDismiss)
+    }
+
+    private fun showAnalysis(context: Context, offer: RideOffer, analysis: RideAnalysis, platform: String, advice: RideOfferAdvice?, onDismiss: (() -> Unit)?) {
         if (!android.provider.Settings.canDrawOverlays(context)) return
         mainHandler.post {
             hideNow()
@@ -95,7 +99,10 @@ object OfferOverlay {
                 isFocusable = true
                 elevation = dp(appContext, 8).toFloat()
                 setPadding(dp(appContext, 10), dp(appContext, 10), dp(appContext, 10), dp(appContext, 10))
-                setOnClickListener { hide(appContext) }
+                setOnClickListener {
+                    hide(appContext)
+                    onDismiss?.invoke()
+                }
             }
             header.addView(close, LinearLayout.LayoutParams(dp(appContext, 52), dp(appContext, 52)))
             card.addView(header)

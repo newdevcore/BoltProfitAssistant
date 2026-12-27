@@ -153,36 +153,63 @@ class BoltAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Read the event node and the active driver window, but use only one hierarchy.
-        // Concatenating both commonly duplicated the same km labels and corrupted parsing.
+        // RideGo-style Accessibility collection: inspect event source, active root,
+        // and every visible window belonging to the driver package.
         val eventMetaText = buildString {
             event.text?.forEach { append(it).append(' ') }
             event.contentDescription?.toString()?.let { append(it).append(' ') }
         }
+        val textCandidates = ArrayList<String>(4)
         val eventSource = try { event.source } catch (_: Exception) { null }
-        val sourceText = StringBuilder()
-        if (eventSource?.packageName?.toString() == eventPackage) {
-            try { collectText(eventSource, sourceText) } catch (error: Exception) {
+        if (eventSource != null) {
+            try {
+                if (eventSource.packageName?.toString() == eventPackage) {
+                    val text = StringBuilder()
+                    collectRideGoTreeText(eventSource, text, 0, intArrayOf(0))
+                    if (text.isNotBlank()) textCandidates.add(text.toString())
+                }
+            } catch (error: Exception) {
                 Log.d(TAG, "Could not read event source tree", error)
-            }
+            } finally { try { eventSource.recycle() } catch (_: Exception) { } }
         }
-        try { eventSource?.recycle() } catch (_: Exception) { }
 
         val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
-        val windowText = StringBuilder()
-        if (activeRoot?.packageName?.toString() == eventPackage) {
-            try { collectText(activeRoot, windowText) } catch (error: Exception) {
+        if (activeRoot != null) {
+            try {
+                if (activeRoot.packageName?.toString() == eventPackage) {
+                    val text = StringBuilder()
+                    collectRideGoTreeText(activeRoot, text, 0, intArrayOf(0))
+                    if (text.isNotBlank()) textCandidates.add(text.toString())
+                }
+            } catch (error: Exception) {
                 Log.d(TAG, "Could not read active driver window", error)
+            } finally { try { activeRoot.recycle() } catch (_: Exception) { } }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                for (window in windows) {
+                    val root = try { window.root } catch (_: Exception) { null } ?: continue
+                    try {
+                        if (root.packageName?.toString() == eventPackage && root.isVisibleToUser) {
+                            val text = StringBuilder()
+                            collectRideGoTreeText(root, text, 0, intArrayOf(0))
+                            if (text.isNotBlank() && textCandidates.none { it == text.toString() }) {
+                                textCandidates.add(text.toString())
+                            }
+                        }
+                    } finally { try { root.recycle() } catch (_: Exception) { } }
+                }
+            } catch (error: Exception) {
+                Log.d(TAG, "Could not enumerate driver windows", error)
             }
         }
-        try { activeRoot?.recycle() } catch (_: Exception) { }
 
-        val combinedText = when {
-            windowText.isNotBlank() -> windowText.toString()
-            sourceText.isNotBlank() -> sourceText.toString()
-            else -> eventMetaText
-        }.take(MAX_ACCESSIBILITY_TEXT_CHARS)
+        val combinedText = textCandidates.sortedByDescending { it.length }
+            .joinToString("\\n").ifBlank { eventMetaText }
+            .take(MAX_ACCESSIBILITY_TEXT_CHARS)
         val eventText = eventMetaText.ifBlank { combinedText }
+        Log.d(TAG, "$"+"eventPlatform accessibility event=$"+"{event.eventType}; textChars=$"+"{combinedText.length}; windows=$"+"{textCandidates.size}")
         updateRidePhaseFromText(eventPlatform, combinedText)
         resolveOfferDecision(eventPlatform, eventText, combinedText, event.eventType)
 
@@ -992,6 +1019,34 @@ class BoltAccessibilityService : AccessibilityService() {
             try { collectText(child, out) } finally {
                 try { child.recycle() } catch (_: Exception) { }
             }
+        }
+    }
+
+    /** RideGo-style bounded Accessibility traversal: depth 18, at most 160 nodes/root. */
+    private fun collectRideGoTreeText(
+        node: AccessibilityNodeInfo?,
+        out: StringBuilder,
+        depth: Int,
+        visited: IntArray
+    ) {
+        if (node == null || depth > 18 || visited[0] >= 160 ||
+            out.length >= MAX_ACCESSIBILITY_TEXT_CHARS
+        ) return
+        visited[0]++
+        val nodePackage = node.packageName?.toString()
+        if (nodePackage != null && nodePackage != BOLT_PACKAGE && nodePackage != UBER_PACKAGE) return
+        node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\\n')
+        }
+        node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\\n')
+        }
+        val childCount = minOf(node.childCount, 160 - visited[0])
+        for (index in 0 until childCount) {
+            if (out.length >= MAX_ACCESSIBILITY_TEXT_CHARS || visited[0] >= 160) break
+            val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+            try { collectRideGoTreeText(child, out, depth + 1, visited) }
+            finally { try { child.recycle() } catch (_: Exception) { } }
         }
     }
 

@@ -277,6 +277,12 @@ class RidePulseDashboardActivity : ComponentActivity() {
     private fun finishShift() {
         RidePulseState.setPhase(RidePulsePhase.OFF_SHIFT)
         stopLocationService()
+        startService(
+            Intent(this, ro.boltprofit.assistant.service.RidePulseCaptureService::class.java)
+                .setAction(ro.boltprofit.assistant.service.RidePulseCaptureService.ACTION_STOP)
+        )
+        OfferOverlay.hide(this)
+        toast("Monitorizarea ofertelor RidePulse a fost oprită.")
     }
 
     private fun hasLocationPermission(): Boolean =

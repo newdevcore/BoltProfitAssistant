@@ -255,6 +255,12 @@ class BoltAccessibilityService : AccessibilityService() {
             pickupDurationMinutes = next.pickupDurationMinutes ?: first.pickupDurationMinutes
         )
 
+    private val boltOcrValidator = OcrFrameValidator()
+    private val uberOcrValidator = OcrFrameValidator()
+
+    private fun ocrFrameValidator(platform: String): OcrFrameValidator =
+        if (platform == PLATFORM_UBER) uberOcrValidator else boltOcrValidator
+
     @Volatile private var screenshotInFlight = false
 
     private fun captureOfferScreenshot(platform: String, windowId: Int) {
@@ -281,13 +287,19 @@ class BoltAccessibilityService : AccessibilityService() {
                     return
                 }
                 try {
+                    val capturedAt = SystemClock.elapsedRealtime()
                     ocr.read(bitmap, { recognized ->
                         try {
+                            if (SystemClock.elapsedRealtime() - capturedAt > MAX_OCR_AGE_MS) {
+                                Log.d(TAG, "$platform discarded stale OCR result")
+                                return@read
+                            }
                             updateRidePhaseFromText(platform, recognized)
                             val recognizedOffer = parseOffer(platform, recognized)
-                            if (recognizedOffer != null) {
+                            if (recognizedOffer != null && ocrFrameValidator(platform).confirm(recognizedOffer, recognized, capturedAt)) {
                                 queueOffer(platform, recognizedOffer, recognized)
-                            } else {
+                            } else if (recognizedOffer == null) {
+                                ocrFrameValidator(platform).observeMiss()
                                 recordNoOfferObservation(platform, recognized)
                                 Log.d(TAG, "$platform OCR found no offer; chars=${recognized.length}")
                             }
@@ -395,6 +407,8 @@ class BoltAccessibilityService : AccessibilityService() {
         pendingOfferAssemblies.clear()
         boltOfferSessions.reset()
         uberOfferSessions.reset()
+        boltOcrValidator.reset()
+        uberOcrValidator.reset()
         val activeId = pendingOfferId
         if (activeId != null) updateDecision(activeId, "NEACCEPTATĂ")
         else {
@@ -432,11 +446,17 @@ class BoltAccessibilityService : AccessibilityService() {
                         return
                     }
                     try {
+                        val capturedAt = SystemClock.elapsedRealtime()
                         ocr.read(bitmap, { recognized ->
                             try {
+                                if (SystemClock.elapsedRealtime() - capturedAt > MAX_OCR_AGE_MS) return@read
                                 val offer = parseOffer(platform, recognized)
-                                if (offer != null) queueOffer(platform, offer, recognized)
-                                else recordNoOfferObservation(platform, recognized)
+                                if (offer != null && ocrFrameValidator(platform).confirm(offer, recognized, capturedAt)) {
+                                    queueOffer(platform, offer, recognized)
+                                } else if (offer == null) {
+                                    ocrFrameValidator(platform).observeMiss()
+                                    recordNoOfferObservation(platform, recognized)
+                                }
                             } finally { bitmap.recycle() }
                         }, { error ->
                             bitmap.recycle()
@@ -1001,6 +1021,7 @@ class BoltAccessibilityService : AccessibilityService() {
         const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
         private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val MAX_OCR_AGE_MS = 1800L
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
         private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
         private const val SCREEN_SCAN_INTERVAL_MS = 1000L

@@ -1036,10 +1036,10 @@ class BoltAccessibilityService : AccessibilityService() {
         val nodePackage = node.packageName?.toString()
         if (nodePackage != null && nodePackage != BOLT_PACKAGE && nodePackage != UBER_PACKAGE) return
         node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\\n')
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
         }
         node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\\n')
+            if (out.length < MAX_ACCESSIBILITY_TEXT_CHARS) out.append(it).append('\n')
         }
         val childCount = minOf(node.childCount, 160 - visited[0])
         for (index in 0 until childCount) {

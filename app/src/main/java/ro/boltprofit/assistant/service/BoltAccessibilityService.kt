@@ -105,6 +105,14 @@ class BoltAccessibilityService : AccessibilityService() {
     private val incidentScreenshotReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { captureIncidentScreenshot() }
     }
+    private val offerOcrReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val platform = intent?.getStringExtra(RidePulseCaptureService.EXTRA_PLATFORM) ?: return
+            val text = intent.getStringExtra(RidePulseCaptureService.EXTRA_OCR_TEXT).orEmpty()
+            if (text.isBlank() || platform !in setOf(PLATFORM_BOLT, PLATFORM_UBER)) return
+            parseOffer(platform, text)?.let { queueOffer(platform, it, text) }
+        }
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
     private var decisionTimeout: Runnable? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -125,6 +133,12 @@ class BoltAccessibilityService : AccessibilityService() {
             this,
             appPairReceiver,
             IntentFilter(ACTION_START_APP_PAIR),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            offerOcrReceiver,
+            IntentFilter(RidePulseCaptureService.ACTION_OFFER_OCR),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         Log.i(TAG, "Accessibility service connected; targets=$SUPPORTED_PACKAGES")
@@ -1061,6 +1075,7 @@ class BoltAccessibilityService : AccessibilityService() {
         if (::ocr.isInitialized) ocr.close()
         try { unregisterReceiver(incidentScreenshotReceiver) } catch (_: Exception) { }
         try { unregisterReceiver(appPairReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(offerOcrReceiver) } catch (_: Exception) { }
         worker.shutdown()
         super.onDestroy()
     }

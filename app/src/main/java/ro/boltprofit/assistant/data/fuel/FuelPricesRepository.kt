@@ -76,7 +76,7 @@ class FuelPricesRepository(
             "stationId" to station.id, "stationName" to station.name, "fuelType" to fuelType.name,
             "pricePerUnit" to price, "unit" to if (fuelType == FuelType.ELECTRIC) "kWh" else "L",
             "reportedBy" to uid, "reportedAt" to Timestamp.now()
-        )).awaitResult()
+        )).await()
     }
 
     fun observeStations(onUpdate: (List<FuelStation>) -> Unit, onError: (Exception) -> Unit): ListenerRegistration =

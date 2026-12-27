@@ -34,6 +34,13 @@ class OcrFrameValidator(
         }
 
         val fingerprint = fingerprint(offer)
+        // A fare plus both route distances and independent offer evidence is a
+        // high-confidence single-frame result. Do not wait for a second screenshot
+        // when the complete route is already visible; this removes avoidable HUD lag.
+        if (offer.pickupKm != null && offer.tripKm != null) {
+            candidate = Candidate(offer, fingerprint, capturedAt, text)
+            return true
+        }
         val previous = candidate
         if (previous != null &&
             now - previous.capturedAt in 1..confirmationWindowMs &&

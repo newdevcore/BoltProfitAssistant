@@ -19,6 +19,7 @@ object BoltOfferParser {
     private data class DistanceHit(val value: Double, val prefix: String)
 
     fun parse(text: String): RideOffer? {
+        if (!DirectOfferContext.isEligible(text)) return null
         val normalized = text.replace('\u00a0', ' ').replace('\u202f', ' ').replace('\r', '\n')
         // Bolt can show a separate Priority/bonus amount (for example
         // "+2,92 lei inclus") before the actual ride fare. Select the fare

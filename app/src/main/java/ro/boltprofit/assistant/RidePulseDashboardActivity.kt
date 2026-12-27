@@ -437,6 +437,7 @@ class RidePulseDashboardActivity : ComponentActivity() {
         val hotspotFlow: Flow<List<HotspotSampleEntity>> = remember { AppDatabase.get(activity).rideDao().observeHotspotSamples() }
         val hotspotSamples by hotspotFlow.collectAsState(initial = emptyList())
         var selectedPage by remember { mutableStateOf(0) }
+        var activityFilter by remember { mutableStateOf("TOATE") }
         var showCosts by remember { mutableStateOf(false) }
         var showHistory by remember { mutableStateOf(false) }
         var showIncidentTools by remember { mutableStateOf(false) }
@@ -667,19 +668,58 @@ class RidePulseDashboardActivity : ComponentActivity() {
                         }
                         2 -> {
                             PageIntro("Activitate", "Istoric, performanță și zone cu potențial.")
+                            val acceptedCount = rides.count { it.decisionStatus == "ACCEPTATĂ" }
+                            val rejectedCount = rides.count { it.decisionStatus == "REFUZATĂ" }
+                            val ignoredCount = rides.count { it.decisionStatus in setOf("IGNORATĂ", "NECONFIRMATĂ", "NEACCEPTATĂ", "ÎN AȘTEPTARE") }
+                            val visibleRides = rides.filter { ride ->
+                                when (activityFilter) {
+                                    "ACCEPTATE" -> ride.decisionStatus == "ACCEPTATĂ"
+                                    "REFUZATE" -> ride.decisionStatus == "REFUZATĂ"
+                                    "IGNORATE" -> ride.decisionStatus in setOf("IGNORATĂ", "NECONFIRMATĂ", "NEACCEPTATĂ", "ÎN AȘTEPTARE")
+                                    else -> true
+                                }
+                            }
                             Card(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Oferte înregistrate", color = white, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                        Text("${rides.size}", color = accent, style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Istoricul comenzilor", color = white, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                    Text("Toate ofertele detectate, inclusiv cele acceptate, refuzate și ignorate.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        MetricTile("TOATE", "${rides.size}", "oferte", Modifier.weight(1f), accent)
+                                        MetricTile("ACCEPTATE", "${acceptedCount}", "", Modifier.weight(1f), androidx.compose.ui.graphics.Color(0xFF65D6A3))
                                     }
-                                    Text("Ofertele detectate automat de RidePulse.", color = muted, style = MaterialTheme.typography.bodySmall)
-                                    if (rides.isEmpty()) Text("Încă nu există oferte salvate.", color = muted)
-                                    rides.take(30).forEach { ride ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        MetricTile("REFUZATE", "${rejectedCount}", "", Modifier.weight(1f), androidx.compose.ui.graphics.Color(0xFFFF8B83))
+                                        MetricTile("IGNORATE", "${ignoredCount}", "", Modifier.weight(1f), androidx.compose.ui.graphics.Color(0xFFFFC46B))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("TOATE", "ACCEPTATE", "REFUZATE", "IGNORATE").forEach { filter ->
+                                            if (activityFilter == filter) {
+                                                Button(onClick = { activityFilter = filter }, modifier = Modifier.weight(1f)) {
+                                                    Text(if (filter == "TOATE") "Toate" else filter.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            } else {
+                                                OutlinedButton(onClick = { activityFilter = filter }, modifier = Modifier.weight(1f)) {
+                                                    Text(if (filter == "TOATE") "Toate" else filter.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (visibleRides.isEmpty()) {
+                                        Text("Nu există comenzi în categoria selectată.", color = muted)
+                                    } else visibleRides.forEach { ride ->
                                         Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text("${ride.platform}  ·  ${ride.decisionStatus}", color = white, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                val statusLabel = when (ride.decisionStatus) {
+                                                    "ACCEPTATĂ" -> "ACCEPTATĂ"
+                                                    "REFUZATĂ" -> "REFUZATĂ"
+                                                    "NECONFIRMATĂ", "IGNORATĂ" -> "IGNORATĂ"
+                                                    "NEACCEPTATĂ" -> "EXPIRATĂ / DISPĂRUTĂ"
+                                                    "ÎN AȘTEPTARE" -> "ÎN AȘTEPTARE"
+                                                    else -> ride.decisionStatus
+                                                }
+                                                Text("${ride.platform} · ${statusLabel}", color = white, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                                                 Text(String.format(Locale("ro", "RO"), "%.1f km · %.2f lei/km", ride.totalKm, ride.netLeiPerKm), color = muted, style = MaterialTheme.typography.bodySmall)
+                                                Text(java.text.SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale("ro", "RO")).format(java.util.Date(ride.createdAt)), color = muted, style = MaterialTheme.typography.labelSmall)
                                                 tripSessionByRide[ride.id]?.let { session ->
                                                     Text("${session.tripCode} · ${session.status}", color = accent, style = MaterialTheme.typography.labelSmall)
                                                 }

@@ -16,10 +16,9 @@ class OcrFrameValidatorTest {
     private val text = "18,50 lei\nPreluare\n2 km\nCursă\n5 km\n12 min"
 
     @Test
-    fun requiresTwoMatchingFreshFrames() {
+    fun acceptsCompleteHighConfidenceOfferOnFirstFreshFrame() {
         val validator = OcrFrameValidator()
-        assertFalse(validator.confirm(offer, text, 1000L, 1000L))
-        assertTrue(validator.confirm(offer, text, 1700L, 1700L))
+        assertTrue(validator.confirm(offer, text, 1000L, 1000L))
     }
 
     @Test
@@ -29,11 +28,20 @@ class OcrFrameValidatorTest {
     }
 
     @Test
-    fun missResetsConfirmation() {
+    fun missResetsConfirmationForIncompleteOffer() {
         val validator = OcrFrameValidator()
-        assertFalse(validator.confirm(offer, text, 1000L, 1000L))
+        val incomplete = offer.copy(pickupKm = null, tripKm = null)
+        assertFalse(validator.confirm(incomplete, text, 1000L, 1000L))
         validator.observeMiss()
-        assertFalse(validator.confirm(offer, text, 1500L, 1500L))
+        assertFalse(validator.confirm(incomplete, text, 1500L, 1500L))
+    }
+
+    @Test
+    fun incompleteOfferRequiresTwoMatchingFreshFrames() {
+        val validator = OcrFrameValidator()
+        val incomplete = offer.copy(pickupKm = null, tripKm = null)
+        assertFalse(validator.confirm(incomplete, text, 1000L, 1000L))
+        assertTrue(validator.confirm(incomplete, text, 1700L, 1700L))
     }
 
     @Test

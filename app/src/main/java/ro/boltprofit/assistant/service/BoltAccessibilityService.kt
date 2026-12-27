@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import androidx.core.content.ContextCompat
 import ro.boltprofit.assistant.core.BoltOfferParser
 import ro.boltprofit.assistant.core.OcrEngine
+import ro.boltprofit.assistant.core.OcrFrameValidator
 import ro.boltprofit.assistant.core.OfferSessionTracker
 import ro.boltprofit.assistant.core.RideCalculator
 import ro.boltprofit.assistant.core.RideOfferAdvisor

@@ -41,6 +41,8 @@ class RidePulseCaptureService : Service() {
     private var captureHandler: Handler? = null
     private val processing = AtomicBoolean(false)
     private var lastFrameAt = 0L
+    private val diagnostics by lazy { getSharedPreferences("ridepulse_diagnostics", Context.MODE_PRIVATE) }
+    private fun diag(key: String, value: String) { diagnostics.edit().putString(key, value).putLong("updated_at", System.currentTimeMillis()).apply() }
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() { Log.w(TAG, "MediaProjection stopped by Android/user"); stopCapture() }
@@ -67,6 +69,7 @@ class RidePulseCaptureService : Service() {
             return START_NOT_STICKY
         }
         Log.i(TAG, "Starting MediaProjection capture; resultCode=$resultCode")
+        diag("capture_state", "PORNIRE")
         startForegroundCapture(resultCode, data)
         return START_NOT_STICKY
     }
@@ -99,6 +102,7 @@ class RidePulseCaptureService : Service() {
             val width = metrics.widthPixels
             val height = metrics.heightPixels
             Log.i(TAG, "Display metrics ${width}x${height} density=${metrics.densityDpi}")
+            diag("capture_state", "ACTIVĂ")
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader?.setOnImageAvailableListener({ source ->
                 val now = SystemClock.elapsedRealtime()
@@ -112,6 +116,7 @@ class RidePulseCaptureService : Service() {
                     return@setOnImageAvailableListener
                 }
                 lastFrameAt = now
+                diag("last_frame_at", System.currentTimeMillis().toString())
                 processImage(image)
             }, captureHandler)
             projection?.registerCallback(projectionCallback, captureHandler)
@@ -126,8 +131,11 @@ class RidePulseCaptureService : Service() {
                 captureHandler
             )
             Log.i(TAG, "VirtualDisplay created=${display != null}; OCR reader ready=${reader != null}")
+            if (display == null || reader == null) diag("capture_error", "VirtualDisplay sau ImageReader nu a pornit")
         } catch (error: Exception) {
             Log.e(TAG, "Could not initialize MediaProjection capture", error)
+            diag("capture_error", error.javaClass.simpleName + ": " + (error.message ?: "eroare necunoscută"))
+            diag("capture_state", "EROARE")
             stopCapture()
         }
     }
@@ -149,16 +157,24 @@ class RidePulseCaptureService : Service() {
                 bitmap.recycle()
                 if (text.isNotBlank()) {
                     Log.d(TAG, "OCR frame completed; chars=${text.length}")
+                    diag("last_ocr_at", System.currentTimeMillis().toString())
+                    diag("last_ocr_chars", text.length.toString())
                     publishOfferText(text)
-                } else Log.d(TAG, "OCR frame completed with no text")
+                } else {
+                    Log.d(TAG, "OCR frame completed with no text")
+                    diag("last_ocr_at", System.currentTimeMillis().toString())
+                    diag("last_ocr_chars", "0")
+                }
                 processing.set(false)
             }, { error ->
                 Log.e(TAG, "ML Kit OCR failed", error)
+                diag("capture_error", "ML Kit: " + (error.message ?: error.javaClass.simpleName))
                 bitmap.recycle()
                 processing.set(false)
             })
         } catch (error: Exception) {
             Log.e(TAG, "Could not process captured frame", error)
+            diag("capture_error", "Cadru: " + (error.message ?: error.javaClass.simpleName))
             try { image.close() } catch (_: Exception) { }
             processing.set(false)
         }
@@ -169,6 +185,7 @@ class RidePulseCaptureService : Service() {
         // single authority that validates direct-offer context and invokes the parser.
         // This avoids silently losing frames here before the receiver can diagnose them.
         Log.d(TAG, "Forwarding OCR frame to offer validator; chars=${text.length}")
+        diag("last_forward_at", System.currentTimeMillis().toString())
         sendBroadcast(Intent(ACTION_OFFER_OCR).setPackage(packageName).apply {
             putExtra(EXTRA_PLATFORM, "AUTO")
             putExtra(EXTRA_OCR_TEXT, text.take(MAX_OCR_CHARS))
@@ -176,6 +193,7 @@ class RidePulseCaptureService : Service() {
     }
 
     private fun stopCapture() {
+        diag("capture_state", "OPRITĂ")
         try { display?.release() } catch (_: Exception) { }
         display = null
         try { reader?.setOnImageAvailableListener(null, null); reader?.close() } catch (_: Exception) { }

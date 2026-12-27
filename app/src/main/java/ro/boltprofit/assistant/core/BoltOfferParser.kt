@@ -39,8 +39,13 @@ object BoltOfferParser {
         val fare = parseNumber(rawFare) ?: return null
         if (!fare.isFinite() || fare <= 0.0 || fare > 10000.0) return null
 
-        val card = normalized.substring(fareMatch.range.last + 1).take(1400)
-        if (!offerContext.containsMatchIn(card)) return null
+        // OCR block order is not stable: some Bolt layouts expose route labels and
+        // distances before the fare. Validate context across the full recognized frame
+        // and inspect a bounded region around the fare instead of assuming all fields
+        // occur after the price.
+        if (!offerContext.containsMatchIn(normalized)) return null
+        val cardStart = (fareMatch.range.first - 600).coerceAtLeast(0)
+        val card = normalized.substring(cardStart).take(2000)
 
         val distanceHits = km.findAll(card).mapNotNull { match ->
             val value = parseNumber(match.groupValues[1]) ?: return@mapNotNull null

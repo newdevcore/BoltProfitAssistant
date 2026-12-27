@@ -102,6 +102,18 @@ class UberOfferParserTest {
         assertNull(missingTrip.tripKm)
     }
 
+    @Test fun rejectsScheduledUberRideList() {
+        val scheduled = """
+            Upcoming trips - Scheduled rides
+            16,05 RON
+            La 4 min. (1.3 km) distanță
+            Piața Victoriei 4, Ploiești
+            Cursă: 7 min. (4.1 km)
+            Strada Vintileanca 12, Ploiești
+        """.trimIndent()
+        assertNull(UberOfferParser.parse(scheduled))
+    }
+
     @Test fun rejectsTextWithoutFare() {
         assertNull(UberOfferParser.parse("La 4 min. (1.3 km) distanță Cursă: 7 min. (4.1 km)"))
     }

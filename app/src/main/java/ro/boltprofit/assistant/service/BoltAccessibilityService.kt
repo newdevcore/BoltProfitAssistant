@@ -616,7 +616,7 @@ class BoltAccessibilityService : AccessibilityService() {
                             mainHandler.post {
                                 if (pendingOfferId == existingId && pendingOfferSessionId == sessionId) {
                                     overlayPlatform = platform
-                                    OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice)
+                                    OfferOverlay.show(this@BoltAccessibilityService, merged, refinedAnalysis, platform, advice) { dismissOfferFromOverlay(platform) }
                                 }
                             }
                             Log.i(TAG, "$platform offer refined: pickup=${merged.pickupKm}; trip=${merged.tripKm}")
@@ -668,7 +668,7 @@ class BoltAccessibilityService : AccessibilityService() {
         val immediateAdvice = RideOfferAdvisor.evaluate(offer, analysis, emptyList())
         mainHandler.post {
             overlayPlatform = platform
-            OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, immediateAdvice)
+            OfferOverlay.show(this@BoltAccessibilityService, offer, analysis, platform, immediateAdvice) { dismissOfferFromOverlay(platform) }
         }
 
         scope.launch {
@@ -730,7 +730,7 @@ class BoltAccessibilityService : AccessibilityService() {
                     // Only this visual session may own the pending decision and HUD.
                     if (tracker.isActive(sessionId)) {
                         overlayPlatform = platform
-                        OfferOverlay.show(this@BoltAccessibilityService, latestOffer, latestAnalysis, platform, advice)
+                        OfferOverlay.show(this@BoltAccessibilityService, latestOffer, latestAnalysis, platform, advice) { dismissOfferFromOverlay(platform) }
                     } else {
                         scope.launch {
                             try {
@@ -815,6 +815,21 @@ class BoltAccessibilityService : AccessibilityService() {
         }
         decisionTimeout = task
         mainHandler.postDelayed(task, OFFER_DECISION_TIMEOUT_MS)
+    }
+
+    /** A manual HUD dismissal must close both the window and its offer session. */
+    private fun dismissOfferFromOverlay(platform: String) {
+        mainHandler.post {
+            val id = pendingOfferId
+            if (id != null && pendingPlatform == platform) {
+                updateDecision(id, "NEACCEPTATĂ", closeSession = true)
+            } else {
+                offerSessions(platform).closeActive()
+                if (overlayPlatform == platform) overlayPlatform = null
+                OfferOverlay.hide(this@BoltAccessibilityService)
+            }
+            Log.i(TAG, "$platform offer dismissed manually by driver")
+        }
     }
 
     private fun updateDecision(id: Long, status: String, closeSession: Boolean = false) {

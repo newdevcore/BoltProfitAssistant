@@ -86,6 +86,17 @@ class BoltOfferParserTest {
         assertEquals(2.5, offer.tripKm!!, 0.001)
     }
 
+    @Test fun rejectsScheduledBoltRideList() {
+        val scheduled = """
+            Curse programate
+            12,50 lei
+            Preluare 1,2 km
+            Cursa 4,5 km
+            18 min
+        """.trimIndent()
+        assertNull(BoltOfferParser.parse(scheduled))
+    }
+
     @Test fun rejectsTextWithoutFare() {
         assertNull(BoltOfferParser.parse("Preluare 1,2 km Cursa 4,5 km"))
     }

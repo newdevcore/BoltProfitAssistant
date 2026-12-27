@@ -1076,11 +1076,11 @@ class BoltAccessibilityService : AccessibilityService() {
         const val ACTION_START_APP_PAIR = "ro.boltprofit.assistant.action.START_APP_PAIR"
         const val EXTRA_SECONDARY_PACKAGE = "secondary_package"
         private const val TAG = "BoltProfitAssistant"
-        private const val SCREENSHOT_INTERVAL_MS = 700L
+        private const val SCREENSHOT_INTERVAL_MS = 350L
         private const val MAX_OCR_AGE_MS = 1800L
         private const val OFFER_ASSEMBLY_WINDOW_MS = 8000L
-        private const val OFFER_ASSEMBLY_SETTLE_MS = 1000L
-        private const val SCREEN_SCAN_INTERVAL_MS = 1000L
+        private const val OFFER_ASSEMBLY_SETTLE_MS = 250L
+        private const val SCREEN_SCAN_INTERVAL_MS = 500L
         private const val PENDING_OFFER_REFINE_WINDOW_MS = 45000L
         private const val MAX_ACCESSIBILITY_TEXT_CHARS = 6000
         private const val OFFER_DECISION_TIMEOUT_MS = 60000L
